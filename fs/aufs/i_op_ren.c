@@ -949,10 +949,6 @@ static int au_ren_need_wh_diffdir(struct au_ren_args *a)
 	 * because both dir->i_mutex are locked.
 	 */
 	di_write_unlock(a->dst_parent);
-	AuDebugOn(a->src_parent == a->dst_dentry);
-	AuDebugOn(d_inode(a->src_parent) == d_inode(a->dst_dentry));
-	AuDebugOn(a->src_parent == a->src_dentry);
-	AuDebugOn(d_inode(a->src_parent) == d_inode(a->src_dentry));
 	di_write_lock_parent(a->src_parent);
 	err = au_wr_dir_need_wh(a->src_dentry,
 				au_ftest_ren(a->auren_flags, ISDIR_SRC),
