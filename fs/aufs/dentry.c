@@ -1067,15 +1067,88 @@ int au_reval_dpath(struct dentry *dentry, unsigned int sigen)
 	return err;
 }
 
+/* the part with the dinfo (and the iinfo of @inode) write-locked */
+static int au_d_reval_wlocked(struct dentry *dentry, struct inode *inode)
+{
+	int err;
+	unsigned int sigen;
+
+	if (unlikely(inode && au_is_bad_inode(inode))) {
+		err = -EINVAL;
+		AuTraceErr(err);
+		goto out;
+	}
+	if (unlikely(au_dbrange_test(dentry))) {
+		err = -EINVAL;
+		AuTraceErr(err);
+		goto out;
+	}
+
+	err = 0;
+	sigen = au_sigen(dentry->d_sb);
+	if (au_digen_test(dentry, sigen)) {
+		AuDebugOn(IS_ROOT(dentry));
+		err = au_reval_dpath(dentry, sigen);
+		if (unlikely(err))
+			AuTraceErr(err);
+	}
+
+out:
+	return err;
+}
+
+/* the part with the dinfo (and the iinfo of @inode) read-locked */
+static int au_d_reval_rlocked(struct au_d_reval_args *args,
+			      struct inode *inode)
+{
+	int err;
+	unsigned char do_udba, dirren;
+	struct dentry *dentry = args->dentry;
+	struct super_block *sb = dentry->d_sb;
+
+	err = -EINVAL;
+	if (!(args->flags & (LOOKUP_OPEN | LOOKUP_EMPTY))
+	    && inode
+	    && (IS_DEADDIR(inode)
+		|| (!vfsub_inode_nlink(inode, AU_I_AUFS)
+		    && !au_ii(inode)->ii_tmpfile))
+		) {
+		AuTraceErr(err);
+		goto out;
+	}
+
+	do_udba = !au_opt_test(au_mntflags(sb), UDBA_NONE);
+	if (do_udba && inode) {
+		aufs_bindex_t btop = au_ibtop(inode);
+		struct inode *h_inode;
+
+		if (btop >= 0) {
+			h_inode = au_h_iptr(inode, btop);
+			if (h_inode && au_test_higen(inode, h_inode)) {
+				AuTraceErr(err);
+				goto out;
+			}
+		}
+	}
+
+	dirren = !!au_opt_test(au_mntflags(sb), DIRREN);
+	err = h_d_revalidate(args, inode, do_udba, dirren);
+	if (unlikely(!err && do_udba && au_dbtop(dentry) < 0)) {
+		err = -EIO;
+		AuDbg("both of real entry and whiteout found, %p, err %d\n",
+		      dentry, err);
+	}
+
+out:
+	return err;
+}
+
 /*
  * if valid returns 1, otherwise 0.
  */
 static int au_do_d_reval(struct au_d_reval_args *args)
 {
 	int valid, err;
-	unsigned int sigen;
-	unsigned char do_udba, dirren;
-	struct super_block *sb;
 	struct inode *inode;
 	struct dentry *dentry = args->dentry;
 
@@ -1088,7 +1161,6 @@ static int au_do_d_reval(struct au_d_reval_args *args)
 		goto out;
 
 	valid = 1;
-	sb = dentry->d_sb;
 	/*
 	 * todo: very ugly
 	 * i_mutex of parent dir may be held,
@@ -1103,68 +1175,14 @@ static int au_do_d_reval(struct au_d_reval_args *args)
 	inode = NULL;
 	if (d_really_is_positive(dentry))
 		inode = d_inode(dentry);
-	if (unlikely(inode && au_is_bad_inode(inode))) {
-		err = -EINVAL;
-		AuTraceErr(err);
-		goto out_dgrade;
-	}
-	if (unlikely(au_dbrange_test(dentry))) {
-		err = -EINVAL;
-		AuTraceErr(err);
-		goto out_dgrade;
-	}
-
-	sigen = au_sigen(sb);
-	if (au_digen_test(dentry, sigen)) {
-		AuDebugOn(IS_ROOT(dentry));
-		err = au_reval_dpath(dentry, sigen);
-		if (unlikely(err)) {
-			AuTraceErr(err);
-			goto out_dgrade;
-		}
-	}
+	err = au_d_reval_wlocked(dentry, inode);
 	di_downgrade_lock(dentry, AuLock_IR);
-
-	err = -EINVAL;
-	if (!(args->flags & (LOOKUP_OPEN | LOOKUP_EMPTY))
-	    && inode
-	    && (IS_DEADDIR(inode)
-		|| (!vfsub_inode_nlink(inode, AU_I_AUFS)
-		    && !au_ii(inode)->ii_tmpfile))
-		) {
-		AuTraceErr(err);
-		goto out_inval;
-	}
-
-	do_udba = !au_opt_test(au_mntflags(sb), UDBA_NONE);
-	if (do_udba && inode) {
-		aufs_bindex_t btop = au_ibtop(inode);
-		struct inode *h_inode;
-
-		if (btop >= 0) {
-			h_inode = au_h_iptr(inode, btop);
-			if (h_inode && au_test_higen(inode, h_inode)) {
-				AuTraceErr(err);
-				goto out_inval;
-			}
-		}
-	}
-
-	dirren = !!au_opt_test(au_mntflags(sb), DIRREN);
-	err = h_d_revalidate(args, inode, do_udba, dirren);
-	if (unlikely(!err && do_udba && au_dbtop(dentry) < 0)) {
-		err = -EIO;
-		AuDbg("both of real entry and whiteout found, %p, err %d\n",
-		      dentry, err);
-	}
-	goto out_inval;
-
-out_dgrade:
-	di_downgrade_lock(dentry, AuLock_IR);
-out_inval:
+	if (!err)
+		err = au_d_reval_rlocked(args, inode);
 	aufs_read_unlock(dentry, AuLock_IR);
 	AuTraceErr(err);
 	valid = !err;
+
 out:
 	if (!valid) {
 		AuDbg("%pd invalid, %d\n", dentry, valid);
