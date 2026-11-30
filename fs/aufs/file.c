@@ -548,7 +548,7 @@ static int au_file_refresh_by_inode(struct file *file, int *need_reopen)
 	    && au_plink_test(inode)
 	    && !d_unhashed(cpg.dentry)
 	    && cpg.bdst < au_dbtop(cpg.dentry)) {
-		err = au_test_and_cpup_dirs(cpg.dentry, cpg.bdst);
+		err = au_test_and_cpup_dirs(cpg.dentry, parent, cpg.bdst);
 		if (unlikely(err))
 			goto out_unlock;
 
