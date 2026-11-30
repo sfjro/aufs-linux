@@ -356,13 +356,13 @@ enum {
 #define AuReadLockFunc(name, lsc) \
 static inline void ii_read_lock_##name(struct inode *i) \
 { \
-	au_rw_read_lock_nested(&au_ii(i)->ii_rwsem, AuLsc_II_##lsc); \
+	au_rw_read_lock_nested(AuIiRwsem(i), AuLsc_II_##lsc); \
 }
 
 #define AuWriteLockFunc(name, lsc) \
 static inline void ii_write_lock_##name(struct inode *i) \
 { \
-	au_rw_write_lock_nested(&au_ii(i)->ii_rwsem, AuLsc_II_##lsc); \
+	au_rw_write_lock_nested(AuIiRwsem(i), AuLsc_II_##lsc); \
 }
 
 #define AuRWLockFuncs(name, lsc) \
@@ -381,13 +381,13 @@ AuRWLockFuncs(new_child, NEW_CHILD);
 #undef AuWriteLockFunc
 #undef AuRWLockFuncs
 
-#define ii_read_unlock(i)	au_rw_read_unlock(&au_ii(i)->ii_rwsem)
-#define ii_write_unlock(i)	au_rw_write_unlock(&au_ii(i)->ii_rwsem)
-#define ii_downgrade_lock(i)	au_rw_dgrade_lock(&au_ii(i)->ii_rwsem)
+#define ii_read_unlock(i)	au_rw_read_unlock(AuIiRwsem(i))
+#define ii_write_unlock(i)	au_rw_write_unlock(AuIiRwsem(i))
+#define ii_downgrade_lock(i)	au_rw_dgrade_lock(AuIiRwsem(i))
 
-#define IiMustNoWaiters(i)	AuRwMustNoWaiters(&au_ii(i)->ii_rwsem)
-#define IiMustAnyLock(i)	AuRwMustAnyLock(&au_ii(i)->ii_rwsem)
-#define IiMustWriteLock(i)	AuRwMustWriteLock(&au_ii(i)->ii_rwsem)
+#define IiMustNoWaiters(i)	AuRwMustNoWaiters(AuIiRwsem(i))
+#define IiMustAnyLock(i)	AuRwMustAnyLock(AuIiRwsem(i))
+#define IiMustWriteLock(i)	AuRwMustWriteLock(AuIiRwsem(i))
 
 /* ---------------------------------------------------------------------- */
 

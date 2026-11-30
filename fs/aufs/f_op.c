@@ -247,7 +247,7 @@ out:
 
 static void au_write_pre_unlock(struct file *file)
 {
-	ii_write_unlock(file_inode(file));
+	au_rw_write_unlock(AuIiRwsemF(file));
 }
 
 static void au_write_post(struct file *file, struct file *h_file,
