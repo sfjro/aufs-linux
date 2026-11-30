@@ -579,7 +579,7 @@ static int au_cpup_before_link(struct dentry *src_dentry,
 	};
 
 	di_read_lock_parent(a->src_parent, AuLock_IR);
-	err = au_test_and_cpup_dirs(src_dentry, a->bdst);
+	err = au_test_and_cpup_dirs(src_dentry, a->src_parent, a->bdst);
 	if (unlikely(err))
 		goto out;
 
