@@ -711,7 +711,7 @@ static int au_do_reval_and_lock_fdi(struct file *file,
 				    unsigned int fi_lsc)
 	__cond_acquires(0, &au_fi(file)->fi_rwsem)
 	__cond_acquires(0, AuDiRwsem(file->f_path.dentry))
-	__cond_acquires(0, AuIiRwsemD(file->f_path.dentry))
+	__cond_acquires(0, AuIiRwsemF(file))
 {
 	int err;
 	unsigned int sigen, figen;

@@ -87,13 +87,13 @@ int au_reval_and_read_lock_fdi(struct file *file,
 			       unsigned int fi_lsc)
 	__cond_acquires_shared(0, &au_fi(file)->fi_rwsem)
 	__cond_acquires_shared(0, AuDiRwsem(file->f_path.dentry))
-	__cond_acquires_shared(0, AuIiRwsemD(file->f_path.dentry));
+	__cond_acquires_shared(0, AuIiRwsemF(file));
 int au_reval_and_write_lock_fdi(struct file *file,
 				int (*reopen)(struct file *file),
 				unsigned int fi_lsc)
 	__cond_acquires(0, &au_fi(file)->fi_rwsem)
 	__cond_acquires(0, AuDiRwsem(file->f_path.dentry))
-	__cond_acquires(0, AuIiRwsemD(file->f_path.dentry));
+	__cond_acquires(0, AuIiRwsemF(file));
 
 /*
  * Entry point.  @wlock must be a constant, which selects the function at
