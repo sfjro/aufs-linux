@@ -249,7 +249,6 @@ static inline unsigned char au_do_ftest_si(struct au_sbinfo *sbi,
 #define AuLock_NOPLM		BIT(5)		/* return err in plm mode */
 #define AuLock_NOPLMW		BIT(6)		/* wait for plm mode ends */
 #define AuLock_GEN		BIT(7)		/* test digen/iigen */
-#define AuLock_IPOS		BIT(8)		/* transitional, see dinfo.c */
 #define au_ftest_lock(flags, name)	((flags) & AuLock_##name)
 #define au_fset_lock(flags, name) \
 	do { (flags) |= AuLock_##name; } while (0)
@@ -406,9 +405,8 @@ void aufs_write_unlock(struct dentry *dentry)
  * nothing held, otherwise it never fails.
  */
 #define aufs_read_lock_ii(_flags)					\
-	(!au_ftest_lock(_flags, IPOS)					\
-	 && (au_ftest_lock(_flags, DW)					\
-	     ? au_ftest_lock(_flags, IW) : au_ftest_lock(_flags, IR)))
+	(au_ftest_lock(_flags, DW)					\
+	 ? au_ftest_lock(_flags, IW) : au_ftest_lock(_flags, IR))
 
 #define aufs_read_lock(__d, __flags) ({					\
 	struct dentry *_d = (__d);					\

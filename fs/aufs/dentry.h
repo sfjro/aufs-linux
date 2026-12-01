@@ -150,21 +150,6 @@ void di_write_unlock2_parent(struct dentry *d1, struct dentry *d2)
 	__releases(AuDiRwsem(d1), AuIiRwsemD(d1))
 	__releases(AuDiRwsem(d2), AuIiRwsemD(d2));
 
-/*
- * transitional, for AuLock_IPOS: the iinfo is locked only for a positive
- * dentry, which is not described for context analysis.
- */
-void di_read_lock_do_ipos(struct dentry *d, int flags, unsigned int lsc)
-	__acquires_shared(AuDiRwsem(d));
-void di_read_unlock_do_ipos(struct dentry *d, int flags)
-	__releases_shared(AuDiRwsem(d));
-void di_downgrade_lock_do_ipos(struct dentry *d, int flags)
-	__releases(AuDiRwsem(d)) __acquires_shared(AuDiRwsem(d));
-void di_write_lock_do_ipos(struct dentry *d, unsigned int lsc)
-	__acquires(AuDiRwsem(d));
-void di_write_unlock_do_ipos(struct dentry *d)
-	__releases(AuDiRwsem(d));
-
 struct dentry *au_h_dptr(struct dentry *dentry, aufs_bindex_t bindex);
 struct dentry *au_h_d_alias(struct dentry *dentry, aufs_bindex_t bindex);
 aufs_bindex_t au_dbtail(struct dentry *dentry);
@@ -215,9 +200,7 @@ enum {
 	unsigned int _lsc = (__lsc);					\
 									\
 	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
-	if (au_ftest_lock(_flags, IPOS))				\
-		di_read_lock_do_ipos(_d, _flags, _lsc);			\
-	else if (au_ftest_lock(_flags, IR))				\
+	if (au_ftest_lock(_flags, IR))					\
 		do_di_ii_read_lock(_d, _lsc);				\
 	else								\
 		do_di_read_lock(_d, _lsc);				\
@@ -228,9 +211,7 @@ enum {
 	const int _flags = (__flags);					\
 									\
 	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
-	if (au_ftest_lock(_flags, IPOS))				\
-		di_read_unlock_do_ipos(_d, _flags);			\
-	else if (au_ftest_lock(_flags, IR))				\
+	if (au_ftest_lock(_flags, IR))					\
 		do_di_ii_read_unlock(_d);				\
 	else								\
 		do_di_read_unlock(_d);					\
@@ -241,9 +222,7 @@ enum {
 	const int _flags = (__flags);					\
 									\
 	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
-	if (au_ftest_lock(_flags, IPOS))				\
-		di_downgrade_lock_do_ipos(_d, _flags);			\
-	else if (au_ftest_lock(_flags, IR))				\
+	if (au_ftest_lock(_flags, IR))					\
 		do_di_ii_downgrade_lock(_d);				\
 	else								\
 		do_di_downgrade_lock(_d);				\
@@ -255,9 +234,7 @@ enum {
 	unsigned int _lsc = (__lsc);					\
 									\
 	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
-	if (au_ftest_lock(_flags, IPOS))				\
-		di_write_lock_do_ipos(_d, _lsc);			\
-	else if (au_ftest_lock(_flags, IW))				\
+	if (au_ftest_lock(_flags, IW))					\
 		do_di_ii_write_lock(_d, _lsc);				\
 	else								\
 		do_di_write_lock(_d, _lsc);				\
@@ -268,9 +245,7 @@ enum {
 	const int _flags = (__flags);					\
 									\
 	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
-	if (au_ftest_lock(_flags, IPOS))				\
-		di_write_unlock_do_ipos(_d);				\
-	else if (au_ftest_lock(_flags, IW))				\
+	if (au_ftest_lock(_flags, IW))					\
 		do_di_ii_write_unlock(_d);				\
 	else								\
 		do_di_write_unlock(_d);					\

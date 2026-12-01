@@ -283,93 +283,17 @@ void do_di_ii_write_unlock(struct dentry *d)
 }
 
 /*
- * transitional: AuLock_IPOS, the iinfo is locked only when the dentry is
- * positive.  It is not described for context analysis.
- */
-static void ii_write_lock_lsc_ipos(struct inode *inode, unsigned int lsc)
-	__context_unsafe(/* AuLock_IPOS: not annotated */)
-{
-	ii_write_lock_lsc(inode, lsc);
-}
-
-static void ii_read_lock_lsc_ipos(struct inode *inode, unsigned int lsc)
-	__context_unsafe(/* AuLock_IPOS: not annotated */)
-{
-	ii_read_lock_lsc(inode, lsc);
-}
-
-void di_read_lock_do_ipos(struct dentry *d, int flags, unsigned int lsc)
-{
-	struct inode *inode;
-
-	au_rw_read_lock_nested(AuDiRwsem(d), lsc);
-	if (d_really_is_positive(d)) {
-		inode = d_inode(d);
-		if (au_ftest_lock(flags, IW))
-			ii_write_lock_lsc_ipos(inode, lsc);
-		else if (au_ftest_lock(flags, IR))
-			ii_read_lock_lsc_ipos(inode, lsc);
-	}
-}
-
-void di_read_unlock_do_ipos(struct dentry *d, int flags)
-{
-	struct inode *inode;
-
-	if (d_really_is_positive(d)) {
-		inode = d_inode(d);
-		/* ii_rwsem is not annotated */
-		if (au_ftest_lock(flags, IW)) {
-			au_dbg_verify_dinode(d);
-			context_unsafe(ii_write_unlock(inode));
-		} else if (au_ftest_lock(flags, IR)) {
-			au_dbg_verify_dinode(d);
-			context_unsafe(ii_read_unlock(inode));
-		}
-	}
-	au_rw_read_unlock(AuDiRwsem(d));
-}
-
-static void ii_downgrade_lock_ipos(struct inode *inode)
-	__context_unsafe(/* AuLock_IPOS: not annotated */)
-{
-	ii_downgrade_lock(inode);
-}
-
-void di_downgrade_lock_do_ipos(struct dentry *d, int flags)
-{
-	if (d_really_is_positive(d) && au_ftest_lock(flags, IR))
-		ii_downgrade_lock_ipos(d_inode(d));
-	au_rw_dgrade_lock(AuDiRwsem(d));
-}
-
-void di_write_lock_do_ipos(struct dentry *d, unsigned int lsc)
-{
-	au_rw_write_lock_nested(AuDiRwsem(d), lsc);
-	if (d_really_is_positive(d))
-		ii_write_lock_lsc_ipos(d_inode(d), lsc);
-}
-
-void di_write_unlock_do_ipos(struct dentry *d)
-{
-	au_dbg_verify_dinode(d);
-	/* ii_rwsem is not annotated */
-	if (d_really_is_positive(d))
-		context_unsafe(ii_write_unlock(d_inode(d)));
-	au_rw_write_unlock(AuDiRwsem(d));
-}
-
-/*
  * the dst dentry of rename(2) may be negative, and its iinfo is locked only
  * when positive, which is not described for context analysis.  The dst
  * stays positive/negative since the VFS locks both parent dirs.
  */
 static void di_write_lock_ren_dst(struct dentry *dst, unsigned int lsc)
 	__acquires(AuDiRwsem(dst))
+	__context_unsafe(/* the iinfo is locked when positive */)
 {
 	do_di_write_lock(dst, lsc);
 	if (d_really_is_positive(dst))
-		ii_write_lock_lsc_ipos(d_inode(dst), lsc);
+		ii_write_lock_lsc(d_inode(dst), lsc);
 }
 
 static void ii_write_unlock_ren_dst(struct dentry *dst)
