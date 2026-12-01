@@ -201,7 +201,7 @@ static struct dentry *aufs_lookup(struct inode *dir, struct dentry *dentry,
 
 	npositive = 0; /* suppress a warning */
 	parent = dentry->d_parent; /* dir inode is locked */
-	di_read_lock_parent(parent, AuLock_IR | AuLock_IPOS);
+	di_read_lock_parent(parent, AuLock_IR);
 	err = au_alive_dir(parent);
 	if (!err)
 		err = au_digen_test(parent, au_sigen(sb));
@@ -211,7 +211,7 @@ static struct dentry *aufs_lookup(struct inode *dir, struct dentry *dentry,
 					   AuLkup_ALLOW_NEG);
 		err = npositive;
 	}
-	di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
+	di_read_unlock(parent, AuLock_IR);
 	ret = ERR_PTR(err);
 	if (unlikely(err < 0))
 		goto out_unlock;
@@ -378,7 +378,7 @@ static int aufs_atomic_open(struct inode *dir, struct dentry *dentry,
 
 	sb = dentry->d_sb;
 	parent = dentry->d_parent;	/* dir is locked */
-	di_write_lock_parent(parent, AuLock_IPOS);
+	di_write_lock_parent(parent, AuLock_IW);
 	err = au_lkup_dentry(dentry, /*btop*/0, AuLkup_ALLOW_NEG);
 	if (unlikely(err < 0))
 		goto out_parent;
@@ -404,7 +404,7 @@ static int aufs_atomic_open(struct inode *dir, struct dentry *dentry,
 		fput(args.file);
 		args.file = NULL;
 	}
-	di_write_unlock(parent, AuLock_IPOS);
+	di_write_unlock(parent, AuLock_IW);
 	di_write_unlock(dentry, AuLock_IPOS);
 	if (unlikely(err < 0)) {
 		if (args.file)
@@ -427,7 +427,7 @@ static int aufs_atomic_open(struct inode *dir, struct dentry *dentry,
 	goto out_sb; /* success */
 
 out_parent:
-	di_write_unlock(parent, AuLock_IPOS);
+	di_write_unlock(parent, AuLock_IW);
 	di_write_unlock(dentry, AuLock_IPOS);
 out_sb:
 	si_read_unlock(sb);
@@ -493,10 +493,10 @@ static int au_wr_dir_cpup(struct dentry *dentry, struct dentry *parent,
 		err = au_do_wr_dir_cpup(dentry, parent, add_entry, bcpup,
 					btop);
 	} else {
-		di_write_lock_parent(parent, AuLock_IPOS);
+		di_write_lock_parent(parent, AuLock_IW);
 		err = au_do_wr_dir_cpup(dentry, parent, add_entry, bcpup,
 					btop);
-		di_write_unlock(parent, AuLock_IPOS);
+		di_write_unlock(parent, AuLock_IW);
 	}
 
 	return err;
@@ -831,9 +831,9 @@ int au_reval_for_attr(struct dentry *dentry, unsigned int sigen)
 	err = 0;
 	if (au_digen_test(dentry, sigen)) {
 		parent = dget_parent(dentry);
-		di_read_lock_parent(parent, AuLock_IR | AuLock_IPOS);
+		di_read_lock_parent(parent, AuLock_IR);
 		err = au_refresh_dentry(dentry, parent);
-		di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
+		di_read_unlock(parent, AuLock_IR);
 		dput(parent);
 	}
 
@@ -855,7 +855,7 @@ static struct dentry *au_icpup_lock_parent(struct dentry *dentry)
 	if (IS_ROOT(dentry))
 		return NULL;
 	parent = dget_parent(dentry);
-	di_write_lock_parent(parent, AuLock_IPOS);
+	di_write_lock_parent(parent, AuLock_IW);
 	return parent;
 }
 
@@ -863,7 +863,7 @@ static void au_icpup_unlock_parent(struct dentry *parent)
 	__context_unsafe(/* held iff @parent is non-NULL */)
 {
 	if (parent) {
-		di_write_unlock(parent, AuLock_IPOS);
+		di_write_unlock(parent, AuLock_IW);
 		dput(parent);
 	}
 }
@@ -873,7 +873,7 @@ static void au_icpup_pass_parent(struct au_pin *pin, struct dentry *parent)
 {
 	if (parent) {
 		au_pin_set_parent_lflag(pin, /*lflag*/0);
-		di_downgrade_lock(parent, AuLock_IR | AuLock_IPOS);
+		di_downgrade_lock(parent, AuLock_IR);
 		dput(parent);
 	}
 }
