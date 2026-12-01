@@ -1013,11 +1013,11 @@ static int simple_reval_dpath(struct dentry *dentry, unsigned int sigen)
 		return 0;
 
 	parent = dget_parent(dentry);
-	di_read_lock_parent(parent, AuLock_IR | AuLock_IPOS);
+	di_read_lock_parent(parent, AuLock_IR);
 	AuDebugOn(au_digen_test(parent, sigen));
 	au_dbg_verify_gen(parent, sigen);
 	err = au_refresh_dentry(dentry, parent);
-	di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
+	di_read_unlock(parent, AuLock_IR);
 	dput(parent);
 	AuTraceErr(err);
 	return err;
@@ -1053,9 +1053,9 @@ int au_reval_dpath(struct dentry *dentry, unsigned int sigen)
 			 * todo: consolidate with simple_reval_dpath(),
 			 * do_refresh() and au_reval_for_attr().
 			 */
-			di_read_lock_parent(parent, AuLock_IR | AuLock_IPOS);
+			di_read_lock_parent(parent, AuLock_IR);
 			err = au_refresh_dentry(d, parent);
-			di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
+			di_read_unlock(parent, AuLock_IR);
 		}
 
 		di_write_unlock_unless(d, dentry);

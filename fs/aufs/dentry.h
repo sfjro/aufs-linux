@@ -275,17 +275,17 @@ enum {
 	di_write_lock(d, flags, AuLsc_DI_PARENT3)
 
 /*
- * write-lock/unlock the dinfo of @d unless it is @held, whose dinfo the
- * caller already holds.  Used while walking up the ancestors; which one
- * is locked depends on the dentry identity, so not described for context
- * analysis.
+ * write-lock/unlock the dinfo and iinfo of @d unless it is @held, whose
+ * locks the caller already holds.  Used while walking up the ancestors
+ * (always positive); which one is locked depends on the dentry identity, so
+ * not described for context analysis.
  */
 static inline void di_write_lock_unless(struct dentry *d, struct dentry *held,
 					unsigned int lsc)
 	__context_unsafe(/* depends on d != held */)
 {
 	if (d != held)
-		di_write_lock_do_ipos(d, lsc);
+		do_di_ii_write_lock(d, lsc);
 }
 
 static inline void di_write_unlock_unless(struct dentry *d,
@@ -293,7 +293,7 @@ static inline void di_write_unlock_unless(struct dentry *d,
 	__context_unsafe(/* depends on d != held */)
 {
 	if (d != held)
-		di_write_unlock_do_ipos(d);
+		do_di_ii_write_unlock(d);
 }
 
 /* release a dinfo from au_di_alloc() which was never published */
