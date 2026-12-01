@@ -51,8 +51,9 @@ int au_wr_dir_need_wh(struct dentry *dentry, int isdir, aufs_bindex_t *bcpup)
 
 		need_wh = -ENOMEM;
 		dinfo = au_di(dentry);
-		tmp = au_di_alloc(sb, AuLsc_DI_TMP);
+		tmp = au_di_alloc(sb);
 		if (tmp) {
+			au_di_tmp_lock(tmp);
 			au_di_cp(tmp, dinfo);
 			au_di_swap(tmp, dinfo);
 			/* returns the number of positive dentries */

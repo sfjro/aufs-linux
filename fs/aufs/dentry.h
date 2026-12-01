@@ -85,7 +85,8 @@ static inline struct au_dinfo *au_di(struct dentry *dentry);
 #define AuDiRwsem(d)	(&au_di(d)->di_rwsem)
 
 void au_di_init_once(void *_di);
-struct au_dinfo *au_di_alloc(struct super_block *sb, unsigned int lsc);
+/* returns the new dinfo unlocked */
+struct au_dinfo *au_di_alloc(struct super_block *sb);
 void au_di_free(struct au_dinfo *dinfo);
 void au_di_swap(struct au_dinfo *a, struct au_dinfo *b);
 void au_di_cp(struct au_dinfo *dst, struct au_dinfo *src);
@@ -289,9 +290,15 @@ static inline void di_write_unlock_unless(struct dentry *d,
 		do_di_ii_write_unlock(d);
 }
 
-/* release a dinfo from au_di_alloc() which was never published */
+/* lock/unlock a temporary dinfo from au_di_alloc(), never published */
+static inline void au_di_tmp_lock(struct au_dinfo *dinfo)
+	__acquires(&dinfo->di_rwsem)
+{
+	au_rw_write_lock_nested(&dinfo->di_rwsem, AuLsc_DI_TMP);
+}
+
 static inline void au_di_tmp_unlock(struct au_dinfo *dinfo)
-	__context_unsafe(/* locked by au_di_alloc() */)
+	__releases(&dinfo->di_rwsem)
 {
 	au_rw_write_unlock(&dinfo->di_rwsem);
 }

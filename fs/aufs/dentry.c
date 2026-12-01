@@ -779,9 +779,10 @@ int au_refresh_dentry(struct dentry *dentry, struct dentry *parent)
 	/* temporary dinfo */
 	AuDbgDentry(dentry);
 	err = -ENOMEM;
-	tmp = au_di_alloc(sb, AuLsc_DI_TMP);
+	tmp = au_di_alloc(sb);
 	if (unlikely(!tmp))
 		goto out;
+	au_di_tmp_lock(tmp);
 	au_di_swap(tmp, dinfo);
 	/* returns the number of positive dentries */
 	/*

@@ -16,9 +16,11 @@ void au_di_init_once(void *_dinfo)
 	au_rw_init(&dinfo->di_rwsem);
 }
 
-/* returns the new dinfo write-locked, see au_di_tmp_unlock() */
-struct au_dinfo *au_di_alloc(struct super_block *sb, unsigned int lsc)
-	__context_unsafe(/* the new dinfo is returned locked */)
+/*
+ * returns the new dinfo unlocked.  The caller locks it after publishing it
+ * as d_fsdata, or by au_di_tmp_lock() for a temporary one.
+ */
+struct au_dinfo *au_di_alloc(struct super_block *sb)
 {
 	struct au_dinfo *dinfo;
 	int nbr, i;
@@ -32,7 +34,6 @@ struct au_dinfo *au_di_alloc(struct super_block *sb, unsigned int lsc)
 		nbr = 1;
 	dinfo->di_hdentry = kzalloc_objs(*dinfo->di_hdentry, nbr, GFP_NOFS);
 	if (dinfo->di_hdentry) {
-		au_rw_write_lock_nested(&dinfo->di_rwsem, lsc);
 		dinfo->di_btop = -1;
 		dinfo->di_bbot = -1;
 		dinfo->di_bwh = -1;
@@ -107,8 +108,11 @@ void au_di_cp(struct au_dinfo *dst, struct au_dinfo *src)
 	/* smp_mb(); */
 }
 
+/*
+ * the dentry is not visible to the other aufs tasks yet, so locking the dinfo
+ * after publishing it is safe.
+ */
 int au_di_init(struct dentry *dentry)
-	__context_unsafe(/* au_di_alloc() returns the dinfo write-locked */)
 {
 	int err;
 	struct super_block *sb;
@@ -116,11 +120,12 @@ int au_di_init(struct dentry *dentry)
 
 	err = 0;
 	sb = dentry->d_sb;
-	dinfo = au_di_alloc(sb, AuLsc_DI_CHILD);
+	dinfo = au_di_alloc(sb);
 	if (dinfo) {
 		atomic_set(&dinfo->di_generation, au_sigen(sb));
 		/* smp_mb(); */ /* atomic_set */
 		dentry->d_fsdata = dinfo;
+		di_write_lock_child(dentry, /*flags*/0);
 	} else
 		err = -ENOMEM;
 

@@ -435,9 +435,10 @@ static int au_mvd_args_intermediate(const unsigned char dmsg,
 
 	/* lookup the next lower positive entry */
 	err = -ENOMEM;
-	tmp = au_di_alloc(a->sb, AuLsc_DI_TMP);
+	tmp = au_di_alloc(a->sb);
 	if (unlikely(!tmp))
 		goto out;
+	au_di_tmp_lock(tmp);
 
 	a->bfound = -1;
 	a->bwh = -1;
