@@ -200,8 +200,8 @@ struct au_write_pre {
 /*
  * returns 0 with the iinfo write-locked and a reference of the top branch
  * file in *h_file, or an error with nothing locked.
- * callers should call au_write_post() or ii_write_unlock() + fput() in the
- * end.
+ * callers should call au_write_post() or au_write_pre_unlock() + fput() in
+ * the end.
  */
 static int au_write_pre(struct file *file, int do_ready,
 			struct au_write_pre *wpre, struct file **h_file)
@@ -248,18 +248,25 @@ out:
 	return err;
 }
 
-static void au_write_post(struct inode *inode, struct file *h_file,
-			  struct au_write_pre *wpre, ssize_t written)
-	__releases(&au_ii(inode)->ii_rwsem)
+static void au_write_pre_unlock(struct file *file)
+	__releases(&au_ii(file_inode(file))->ii_rwsem)
 {
-	struct inode *h_inode;
+	ii_write_unlock(file_inode(file));
+}
 
+static void au_write_post(struct file *file, struct file *h_file,
+			  struct au_write_pre *wpre, ssize_t written)
+	__releases(&au_ii(file_inode(file))->ii_rwsem)
+{
+	struct inode *inode, *h_inode;
+
+	inode = file_inode(file);
 	vfsub_file_end_write(h_file);
 	au_cpup_attr_timesizes(inode);
 	AuDebugOn(au_ibtop(inode) != wpre->btop);
 	h_inode = file_inode(h_file);
 	inode->i_mode = h_inode->i_mode;
-	ii_write_unlock(inode);
+	au_write_pre_unlock(file);
 	/* AuDbg("blks %llu, %llu\n", (u64)blks, (u64)h_inode->i_blocks); */
 	if (written > 0)
 		au_fhsm_wrote(inode->i_sb, wpre->btop,
@@ -385,7 +392,7 @@ static ssize_t aufs_write_iter(struct kiocb *kio, struct iov_iter *iov_iter)
 		file_end_write(file);
 	}
 	err = au_do_iter(h_file, MAY_WRITE, kio, iov_iter);
-	au_write_post(inode, h_file, &wpre, err);
+	au_write_post(file, h_file, &wpre, err);
 
 out:
 	si_read_unlock(inode->i_sb);
@@ -448,7 +455,7 @@ aufs_splice_write(struct pipe_inode_info *pipe, struct file *file, loff_t *ppos,
 		goto out;
 
 	err = vfsub_splice_from(pipe, h_file, ppos, len, flags);
-	au_write_post(inode, h_file, &wpre, err);
+	au_write_post(file, h_file, &wpre, err);
 
 out:
 	si_read_unlock(inode->i_sb);
@@ -479,7 +486,7 @@ static long aufs_fallocate(struct file *file, int mode, loff_t offset,
 	 * we don't need to call file_modifed() here since au_write_post()
 	 * is equivalent and copies-up all timestamps and permission bits.
 	 */
-	au_write_post(inode, h_file, &wpre, /*written*/1);
+	au_write_post(file, h_file, &wpre, /*written*/1);
 
 out:
 	si_read_unlock(inode->i_sb);
@@ -535,8 +542,7 @@ static ssize_t aufs_copy_file_range(struct file *src, loff_t src_pos,
 
 		err = au_read_pre_keep_fi(src, AuLsc_FI_2, &a_src.h_file);
 		if (unlikely(err)) {
-			au_write_post(file_inode(dst), a_dst.h_file, &wpre,
-				      /*written*/0);
+			au_write_post(dst, a_dst.h_file, &wpre, /*written*/0);
 			goto out_si;
 		}
 	}
@@ -554,7 +560,7 @@ static ssize_t aufs_copy_file_range(struct file *src, loff_t src_pos,
 				    dst_pos, len, flags);
 
 out_file:
-	au_write_post(file_inode(dst), a_dst.h_file, &wpre, err);
+	au_write_post(dst, a_dst.h_file, &wpre, err);
 	fi_read_unlock(src);
 	au_read_post(a_src.inode, a_src.h_file);
 out_si:
@@ -602,7 +608,7 @@ aufs_get_unmapped_area(struct file *file, unsigned long addr,
 	ul = guma(h_file, addr, len, pgoff, flags);
 
 	lockdep_off();
-	ii_write_unlock(inode);
+	au_write_pre_unlock(file);
 	lockdep_on();
 	fput(h_file);
 
@@ -712,7 +718,7 @@ static int aufs_mmap(struct file *file, struct vm_area_struct *vma)
 
 out_fput:
 	lockdep_off();
-	ii_write_unlock(inode);
+	au_write_pre_unlock(file);
 	lockdep_on();
 	fput(h_file);
 out:
@@ -746,7 +752,7 @@ static int aufs_fsync_nondir(struct file *file, loff_t start, loff_t end,
 		goto out_unlock;
 
 	err = vfsub_fsync(h_file, &h_file->f_path, datasync);
-	au_write_post(inode, h_file, &wpre, /*written*/0);
+	au_write_post(file, h_file, &wpre, /*written*/0);
 
 out_unlock:
 	si_read_unlock(inode->i_sb);
