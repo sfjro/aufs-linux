@@ -113,9 +113,6 @@ void do_di_ii_read_lock(struct dentry *d, unsigned int lsc)
 	__acquires_shared(AuDiRwsem(d), AuIiRwsemD(d));
 void do_di_ii_read_unlock(struct dentry *d)
 	__releases_shared(AuDiRwsem(d), AuIiRwsemD(d));
-void do_di_ii_downgrade_lock(struct dentry *d)
-	__releases(AuDiRwsem(d), AuIiRwsemD(d))
-	__acquires_shared(AuDiRwsem(d), AuIiRwsemD(d));
 void do_di_ii_write_lock(struct dentry *d, unsigned int lsc)
 	__acquires(AuDiRwsem(d), AuIiRwsemD(d));
 void do_di_ii_write_unlock(struct dentry *d)
@@ -223,9 +220,8 @@ enum {
 									\
 	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
 	if (au_ftest_lock(_flags, IR))					\
-		do_di_ii_downgrade_lock(_d);				\
-	else								\
-		do_di_downgrade_lock(_d);				\
+		ii_downgrade_lock(d_inode(_d));				\
+	do_di_downgrade_lock(_d);					\
 } while (0)
 
 #define di_write_lock(__d, __flags, __lsc) do {				\

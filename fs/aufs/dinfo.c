@@ -246,18 +246,6 @@ void do_di_downgrade_lock(struct dentry *d)
 	au_rw_dgrade_lock(AuDiRwsem(d));
 }
 
-/*
- * clang (23.1) warns "acquired exclusively and shared in the same scope" for
- * the second lock in the body of a function which releases and acquires
- * shared two locks.  The callers are still checked against its annotations.
- */
-void do_di_ii_downgrade_lock(struct dentry *d)
-	__context_unsafe(/* see above */)
-{
-	ii_downgrade_lock(d_inode(d));
-	au_rw_dgrade_lock(AuDiRwsem(d));
-}
-
 void do_di_write_lock(struct dentry *d, unsigned int lsc)
 {
 	au_rw_write_lock_nested(AuDiRwsem(d), lsc);
