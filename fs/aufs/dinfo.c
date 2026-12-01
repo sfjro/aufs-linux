@@ -217,7 +217,7 @@ void di_read_lock(struct dentry *d, int flags, unsigned int lsc)
 {
 	struct inode *inode;
 
-	au_rw_read_lock_nested(&au_di(d)->di_rwsem, lsc);
+	au_rw_read_lock_nested(AuDiRwsem(d), lsc);
 	if (d_really_is_positive(d)) {
 		inode = d_inode(d);
 		if (au_ftest_lock(flags, IW))
@@ -242,7 +242,7 @@ void di_read_unlock(struct dentry *d, int flags)
 			context_unsafe(ii_read_unlock(inode));
 		}
 	}
-	au_rw_read_unlock(&au_di(d)->di_rwsem);
+	au_rw_read_unlock(AuDiRwsem(d));
 }
 
 static void do_ii_downgrade_lock(struct inode *inode)
@@ -255,12 +255,12 @@ void di_downgrade_lock(struct dentry *d, int flags)
 {
 	if (d_really_is_positive(d) && au_ftest_lock(flags, IR))
 		do_ii_downgrade_lock(d_inode(d));
-	au_rw_dgrade_lock(&au_di(d)->di_rwsem);
+	au_rw_dgrade_lock(AuDiRwsem(d));
 }
 
 void di_write_lock(struct dentry *d, unsigned int lsc)
 {
-	au_rw_write_lock_nested(&au_di(d)->di_rwsem, lsc);
+	au_rw_write_lock_nested(AuDiRwsem(d), lsc);
 	if (d_really_is_positive(d))
 		do_ii_write_lock(d_inode(d), lsc);
 }
@@ -271,7 +271,7 @@ void di_write_unlock(struct dentry *d)
 	/* ii_rwsem is not part of the di_*() contract */
 	if (d_really_is_positive(d))
 		context_unsafe(ii_write_unlock(d_inode(d)));
-	au_rw_write_unlock(&au_di(d)->di_rwsem);
+	au_rw_write_unlock(AuDiRwsem(d));
 }
 
 void di_write_lock2_child(struct dentry *d1, struct dentry *d2, int isdir)
@@ -310,7 +310,7 @@ void di_write_unlock2(struct dentry *d1, struct dentry *d2)
 {
 	di_write_unlock(d1);
 	if (d_inode(d1) == d_inode(d2))
-		au_rw_write_unlock(&au_di(d2)->di_rwsem);
+		au_rw_write_unlock(AuDiRwsem(d2));
 	else
 		di_write_unlock(d2);
 }

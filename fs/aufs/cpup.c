@@ -1413,18 +1413,17 @@ int au_cpup_dirs(struct dentry *dentry, aufs_bindex_t bdst)
 }
 
 /*
- * called with the parent dinfo read-locked, which may be upgraded to write
- * temporarily.  The parent is only known here (dget_parent()), so this is
- * not described for context analysis.
+ * called with the dinfo of @parent, the parent of @dentry, read-locked,
+ * which may be upgraded to write temporarily.
  */
-int au_test_and_cpup_dirs(struct dentry *dentry, aufs_bindex_t bdst)
+int au_test_and_cpup_dirs(struct dentry *dentry, struct dentry *parent,
+			  aufs_bindex_t bdst)
 	__context_unsafe(/* upgrades the caller's parent dinfo lock */)
 {
 	int err;
-	struct dentry *parent;
 	struct inode *dir;
 
-	parent = dget_parent(dentry);
+	AuDebugOn(dentry->d_parent != parent);
 	dir = d_inode(parent);
 	err = 0;
 	if (au_h_iptr(dir, bdst))
@@ -1438,6 +1437,5 @@ int au_test_and_cpup_dirs(struct dentry *dentry, aufs_bindex_t bdst)
 	di_downgrade_lock(parent, AuLock_IR);
 
 out:
-	dput(parent);
 	return err;
 }

@@ -14,6 +14,7 @@
 
 #include <linux/dcache.h>
 #include "dirren.h"
+#include "inodeinfo.h"
 #include "rwsem.h"
 
 struct au_hdentry {
@@ -76,6 +77,13 @@ void au_refresh_dop(struct dentry *dentry, int force_reval);
 
 /* dinfo.c */
 static inline struct au_dinfo *au_di(struct dentry *dentry);
+
+/*
+ * the dinfo lock.  The iinfo locks, AuIiRwsem(), AuIiRwsemD() and
+ * AuIiRwsemF(), are in inodeinfo.h.
+ */
+#define AuDiRwsem(d)	(&au_di(d)->di_rwsem)
+
 void au_di_init_once(void *_di);
 struct au_dinfo *au_di_alloc(struct super_block *sb, unsigned int lsc);
 void au_di_free(struct au_dinfo *dinfo);
@@ -206,9 +214,9 @@ static inline void au_di_tmp_unlock(struct au_dinfo *dinfo)
 	au_rw_write_unlock(&dinfo->di_rwsem);
 }
 
-#define DiMustNoWaiters(d)	AuRwMustNoWaiters(&au_di(d)->di_rwsem)
-#define DiMustAnyLock(d)	AuRwMustAnyLock(&au_di(d)->di_rwsem)
-#define DiMustWriteLock(d)	AuRwMustWriteLock(&au_di(d)->di_rwsem)
+#define DiMustNoWaiters(d)	AuRwMustNoWaiters(AuDiRwsem(d))
+#define DiMustAnyLock(d)	AuRwMustAnyLock(AuDiRwsem(d))
+#define DiMustWriteLock(d)	AuRwMustWriteLock(AuDiRwsem(d))
 
 /* ---------------------------------------------------------------------- */
 
