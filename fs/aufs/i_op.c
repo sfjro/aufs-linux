@@ -675,22 +675,22 @@ struct dentry *au_pinned_h_parent(struct au_pin *pin)
 }
 
 /*
- * Lock/unlock the parent dinfo unless the caller has locked it
- * (AuPin_DI_LOCKED).  Whether it is held is kept in @p, so it is not
+ * Lock/unlock the parent dinfo and iinfo unless the caller has locked them
+ * (AuPin_DI_LOCKED).  Whether they are held is kept in @p, so it is not
  * described for context analysis.
  */
 static void au_pin_di_read_lock(struct au_pin *p)
 	__context_unsafe(/* lock state is kept in @p */)
 {
 	if (!au_ftest_pin(p->flags, DI_LOCKED))
-		di_read_lock(p->parent, AuLock_IR | AuLock_IPOS, p->lsc_di);
+		di_read_lock(p->parent, AuLock_IR, p->lsc_di);
 }
 
 static void au_pin_di_read_unlock(struct au_pin *p)
 	__context_unsafe(/* lock state is kept in @p */)
 {
 	if (!au_ftest_pin(p->flags, DI_LOCKED))
-		di_read_unlock(p->parent, AuLock_IR | AuLock_IPOS);
+		di_read_unlock(p->parent, AuLock_IR);
 }
 
 void au_unpin(struct au_pin *p)

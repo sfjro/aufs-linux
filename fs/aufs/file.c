@@ -145,7 +145,7 @@ static int au_cmoo(struct dentry *dentry)
 		goto out;
 
 	parent = dget_parent(dentry);
-	di_write_lock_parent(parent, AuLock_IPOS);
+	di_write_lock_parent(parent, AuLock_IW);
 	err = au_wbr_do_copyup_bu(dentry, cpg.bsrc - 1);
 	cpg.bdst = err;
 	if (unlikely(err < 0)) {
@@ -159,7 +159,7 @@ static int au_cmoo(struct dentry *dentry)
 	if (unlikely(err))
 		goto out_dgrade;
 
-	di_downgrade_lock(parent, AuLock_IR | AuLock_IPOS);
+	di_downgrade_lock(parent, AuLock_IR);
 	udba = au_opt_udba(sb);
 	err = au_pin(&pin, dentry, cpg.bdst, udba,
 		     AuPin_DI_LOCKED | AuPin_MNT_WRITE);
@@ -192,9 +192,9 @@ static int au_cmoo(struct dentry *dentry)
 	goto out_parent; /* success */
 
 out_dgrade:
-	di_downgrade_lock(parent, AuLock_IR | AuLock_IPOS);
+	di_downgrade_lock(parent, AuLock_IR);
 out_parent:
-	di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
+	di_read_unlock(parent, AuLock_IR);
 	dput(parent);
 out:
 	AuTraceErr(err);
@@ -415,7 +415,7 @@ int au_ready_to_write(struct file *file, loff_t len, struct au_pin *pin)
 
 	/* need to cpup or reopen */
 	parent = dget_parent(cpg.dentry);
-	di_write_lock_parent(parent, AuLock_IPOS);
+	di_write_lock_parent(parent, AuLock_IW);
 	err = AuWbrCopyup(au_sbi(sb), cpg.dentry);
 	cpg.bdst = err;
 	if (unlikely(err < 0))
@@ -441,7 +441,7 @@ int au_ready_to_write(struct file *file, loff_t len, struct au_pin *pin)
 	    || !d_unhashed(cpg.dentry)	/* copyup and reopen */
 		) {
 		h_file = au_h_open_pre(cpg.dentry, cpg.bsrc, /*force_wr*/0);
-		di_downgrade_lock(parent, AuLock_IR | AuLock_IPOS);
+		di_downgrade_lock(parent, AuLock_IR);
 		if (IS_ERR(h_file))
 			err = PTR_ERR(h_file);
 		else {
@@ -457,22 +457,23 @@ int au_ready_to_write(struct file *file, loff_t len, struct au_pin *pin)
 		 * h_open_pre/post() are unnecessary.
 		 */
 		err = au_ready_to_write_wh(file, len, cpg.bdst, pin);
-		di_downgrade_lock(parent, AuLock_IR | AuLock_IPOS);
+		di_downgrade_lock(parent, AuLock_IR);
 	}
 
 	if (!err) {
 		au_pin_set_parent_lflag(pin, /*lflag*/0);
-		/* the parent dinfo read lock is owned by @pin now */
+		/* the parent dinfo/iinfo read locks are owned by @pin now */
 		__release_shared(AuDiRwsem(parent));
+		__release_shared(AuIiRwsemD(parent));
 		goto out_dput; /* success */
 	}
 	au_unpin(pin);
 	goto out_unlock;
 
 out_dgrade:
-	di_downgrade_lock(parent, AuLock_IR | AuLock_IPOS);
+	di_downgrade_lock(parent, AuLock_IR);
 out_unlock:
-	di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
+	di_read_unlock(parent, AuLock_IR);
 out_dput:
 	dput(parent);
 out:
@@ -543,7 +544,7 @@ static int au_file_refresh_by_inode(struct file *file, int *need_reopen)
 		err = 0;
 	}
 
-	di_read_lock_parent(parent, AuLock_IR | AuLock_IPOS);
+	di_read_lock_parent(parent, AuLock_IR);
 	hi_wh = au_hi_wh(inode, cpg.bdst);
 	if (!S_ISDIR(inode->i_mode)
 	    && au_opt_test(au_mntflags(sb), PLINK)
@@ -568,7 +569,7 @@ static int au_file_refresh_by_inode(struct file *file, int *need_reopen)
 	}
 
 out_unlock:
-	di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
+	di_read_unlock(parent, AuLock_IR);
 out_parent:
 	dput(parent);
 out:
