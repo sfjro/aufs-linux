@@ -70,7 +70,8 @@ int au_cp_dirs(struct dentry *dentry, aufs_bindex_t bdst,
 			 struct dentry *h_parent, void *arg),
 	       void *arg);
 int au_cpup_dirs(struct dentry *dentry, aufs_bindex_t bdst);
-int au_test_and_cpup_dirs(struct dentry *dentry, aufs_bindex_t bdst);
+int au_test_and_cpup_dirs(struct dentry *dentry, struct dentry *parent,
+			  aufs_bindex_t bdst);
 
 /* ---------------------------------------------------------------------- */
 
