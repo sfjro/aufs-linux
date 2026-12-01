@@ -375,6 +375,28 @@ void di_write_lock2_child(struct dentry *d1, struct dentry *d2, int isdir)
 	}
 }
 
+void di_write_lock2_child_link(struct dentry *dentry, struct dentry *src_dentry)
+{
+	AuDebugOn(dentry == src_dentry
+		  || d_really_is_positive(dentry)
+		  || dentry->d_sb != src_dentry->d_sb);
+
+	if (dentry < src_dentry) {
+		di_write_lock_child(dentry, /*flags*/0);
+		di_write_lock_child2(src_dentry, AuLock_IW);
+	} else {
+		di_write_lock_child(src_dentry, AuLock_IW);
+		di_write_lock_child2(dentry, /*flags*/0);
+	}
+}
+
+void di_write_unlock2_child_link(struct dentry *dentry,
+				 struct dentry *src_dentry)
+{
+	di_write_unlock(dentry, /*flags*/0);
+	di_write_unlock(src_dentry, AuLock_IW);
+}
+
 void di_write_lock2_parent(struct dentry *d1, struct dentry *d2, int isdir)
 {
 	AuDebugOn(d1 == d2

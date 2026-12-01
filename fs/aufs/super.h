@@ -368,6 +368,17 @@ void do_aufs_read_unlock_ii(struct dentry *dentry, int flags)
 void do_aufs_read_unlock_dw_ii(struct dentry *dentry, int flags)
 	__releases_shared(&au_sbi(dentry->d_sb)->si_rwsem)
 	__releases(AuDiRwsem(dentry), AuIiRwsemD(dentry));
+int aufs_read_and_write_lock2_link(struct dentry *dentry,
+				   struct dentry *src_dentry, int flags)
+	__cond_acquires_shared(0, &au_sbi(dentry->d_sb)->si_rwsem)
+	__cond_acquires(0, AuDiRwsem(dentry))
+	__cond_acquires(0, AuDiRwsem(src_dentry))
+	__cond_acquires(0, AuIiRwsemD(src_dentry));
+void aufs_read_and_write_unlock2_link(struct dentry *dentry,
+				      struct dentry *src_dentry)
+	__releases_shared(&au_sbi(dentry->d_sb)->si_rwsem)
+	__releases(AuDiRwsem(dentry))
+	__releases(AuDiRwsem(src_dentry), AuIiRwsemD(src_dentry));
 void aufs_write_lock(struct dentry *dentry)
 	__acquires(&au_sbi(dentry->d_sb)->si_rwsem)
 	__acquires(AuDiRwsem(dentry), AuIiRwsemD(dentry));

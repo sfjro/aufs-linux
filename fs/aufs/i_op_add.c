@@ -713,8 +713,8 @@ int aufs_link(struct dentry *src_dentry, struct inode *dir,
 		goto out;
 
 	a->parent = dentry->d_parent; /* dir inode is locked */
-	err = aufs_read_and_write_lock2(dentry, src_dentry,
-					AuLock_NOPLM | AuLock_GEN);
+	err = aufs_read_and_write_lock2_link(dentry, src_dentry,
+					     AuLock_NOPLM | AuLock_GEN);
 	if (unlikely(err))
 		goto out_kfree;
 	err = au_d_linkable(src_dentry);
@@ -835,7 +835,7 @@ out_unlock:
 		au_update_dbtop(dentry);
 		d_drop(dentry);
 	}
-	aufs_read_and_write_unlock2(dentry, src_dentry);
+	aufs_read_and_write_unlock2_link(dentry, src_dentry);
 out_kfree:
 	au_kfree_rcu(a);
 out:

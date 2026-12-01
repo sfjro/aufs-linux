@@ -520,7 +520,7 @@ void aufs_write_unlock(struct dentry *dentry)
 	si_write_unlock(dentry->d_sb);
 }
 
-/* AuLock_GEN part of aufs_read_and_write_lock2(), with locks held */
+/* AuLock_GEN part of aufs_read_and_write_lock2*(), with locks held */
 static int aufs_lock2_test_gen(struct dentry *d1, struct dentry *d2, int flags)
 {
 	int err;
@@ -561,4 +561,34 @@ void aufs_read_and_write_unlock2(struct dentry *d1, struct dentry *d2)
 {
 	di_write_unlock2(d1, d2);
 	si_read_unlock(d1->d_sb);
+}
+
+/*
+ * for link(2), the new negative @dentry and the positive @src_dentry, whose
+ * iinfo is locked too.  The iinfo is shared by them once linked, and
+ * released through @src_dentry.
+ */
+int aufs_read_and_write_lock2_link(struct dentry *dentry,
+				   struct dentry *src_dentry, int flags)
+{
+	int err;
+
+	err = aufs_si_read_lock_noplm(dentry->d_sb, flags);
+	if (unlikely(err))
+		goto out;
+
+	di_write_lock2_child_link(dentry, src_dentry);
+	err = aufs_lock2_test_gen(dentry, src_dentry, flags);
+	if (unlikely(err))
+		aufs_read_and_write_unlock2_link(dentry, src_dentry);
+
+out:
+	return err;
+}
+
+void aufs_read_and_write_unlock2_link(struct dentry *dentry,
+				      struct dentry *src_dentry)
+{
+	di_write_unlock2_child_link(dentry, src_dentry);
+	si_read_unlock(dentry->d_sb);
 }

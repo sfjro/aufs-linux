@@ -120,6 +120,16 @@ void do_di_ii_write_lock(struct dentry *d, unsigned int lsc)
 	__acquires(AuDiRwsem(d), AuIiRwsemD(d));
 void do_di_ii_write_unlock(struct dentry *d)
 	__releases(AuDiRwsem(d), AuIiRwsemD(d));
+
+/* link(2), the new negative @dentry and its positive @src_dentry */
+void di_write_lock2_child_link(struct dentry *dentry, struct dentry *src_dentry)
+	__acquires(AuDiRwsem(dentry))
+	__acquires(AuDiRwsem(src_dentry), AuIiRwsemD(src_dentry));
+void di_write_unlock2_child_link(struct dentry *dentry,
+				 struct dentry *src_dentry)
+	__releases(AuDiRwsem(dentry))
+	__releases(AuDiRwsem(src_dentry), AuIiRwsemD(src_dentry));
+
 /* parents, always positive */
 void di_write_lock2_parent(struct dentry *d1, struct dentry *d2, int isdir)
 	__acquires(AuDiRwsem(d1), AuIiRwsemD(d1))
