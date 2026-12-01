@@ -147,22 +147,13 @@ out:
 
 /* ---------------------------------------------------------------------- */
 
-/*
- * after d_splice_alias(@inode, @dentry) returned @ret.  If @dentry got
- * @inode, the iinfo lock is released later by di_write_unlock(@dentry),
- * otherwise here.
- */
-static void au_lookup_post(struct dentry *dentry, struct inode *inode,
-			   struct dentry *ret)
+/* after d_splice_alias(@inode, @dentry) returned @ret */
+static void au_lookup_post(struct inode *inode, struct dentry *ret)
 	__releases(AuIiRwsem(inode))
 {
 	if (!IS_ERR(ret)) {
 		iput(inode);
-		if (ret && ret != dentry)
-			ii_write_unlock(inode);
-		else
-			/* now released through the dinfo of @dentry */
-			__release(AuIiRwsem(inode));
+		ii_write_unlock(inode);
 	} else {
 		ii_write_unlock(inode);
 		iput(inode);
@@ -224,12 +215,12 @@ static struct dentry *aufs_lookup(struct inode *dir, struct dentry *dentry,
 		}
 		atomic_inc(&inode->i_count);
 		ret = d_splice_alias(inode, dentry);
-		au_lookup_post(dentry, inode, ret);
+		au_lookup_post(inode, ret);
 	} else
 		ret = d_splice_alias(NULL, dentry);
 
 out_unlock:
-	di_write_unlock(dentry, AuLock_IPOS);
+	di_write_unlock(dentry, /*flags*/0);
 out_si:
 	si_read_unlock(sb);
 out:
@@ -371,8 +362,7 @@ static int aufs_atomic_open(struct inode *dir, struct dentry *dentry,
 		goto out; /* success */
 	}
 
-	err = aufs_read_lock(dentry, AuLock_DW | AuLock_FLUSH | AuLock_GEN
-			     | AuLock_IPOS);
+	err = aufs_read_lock(dentry, AuLock_DW | AuLock_FLUSH | AuLock_GEN);
 	if (unlikely(err))
 		goto out;
 
@@ -405,7 +395,7 @@ static int aufs_atomic_open(struct inode *dir, struct dentry *dentry,
 		args.file = NULL;
 	}
 	di_write_unlock(parent, AuLock_IW);
-	di_write_unlock(dentry, AuLock_IPOS);
+	di_write_unlock(dentry, /*flags*/0);
 	if (unlikely(err < 0)) {
 		if (args.file)
 			fput(args.file);
@@ -428,7 +418,7 @@ static int aufs_atomic_open(struct inode *dir, struct dentry *dentry,
 
 out_parent:
 	di_write_unlock(parent, AuLock_IW);
-	di_write_unlock(dentry, AuLock_IPOS);
+	di_write_unlock(dentry, /*flags*/0);
 out_sb:
 	si_read_unlock(sb);
 out:

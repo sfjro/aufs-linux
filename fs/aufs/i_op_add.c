@@ -44,8 +44,7 @@ static int epilog(struct inode *dir, aufs_bindex_t bindex,
 	err = au_new_inode(dentry, /*must_new*/1, &inode);
 	if (!err) {
 		d_instantiate(dentry, inode);
-		/* now released through the dinfo of @dentry */
-		__release(AuIiRwsem(inode));
+		ii_write_unlock(inode);
 		dir = d_inode(dentry->d_parent); /* dir inode is locked */
 		IMustLock(dir);
 		au_dir_ts(dir, bindex);
@@ -351,7 +350,7 @@ static int add_simple(struct inode *dir, struct dentry *dentry,
 		goto out_free;
 	}
 
-	err = aufs_read_lock(dentry, AuLock_DW | AuLock_GEN | AuLock_IPOS);
+	err = aufs_read_lock(dentry, AuLock_DW | AuLock_GEN);
 	if (unlikely(err))
 		goto out_free;
 	err = au_d_may_add(dentry);
@@ -364,7 +363,7 @@ static int add_simple(struct inode *dir, struct dentry *dentry,
 		au_update_dbtop(dentry);
 		d_drop(dentry);
 	}
-	aufs_read_unlock(dentry, AuLock_DW | AuLock_IPOS);
+	aufs_read_unlock(dentry, AuLock_DW);
 
 out_free:
 	au_kfree_rcu(a);
@@ -511,8 +510,7 @@ int aufs_tmpfile(const struct mnt_idmap *idmap, struct inode *dir,
 	vfsub_inode_nlink_init(inode, 1);
 	au_ii(inode)->ii_tmpfile = 1;
 	d_tmpfile(file, inode);
-	/* now released through the dinfo of @dentry */
-	__release(AuIiRwsem(inode));
+	ii_write_unlock(inode);
 	au_di(dentry)->di_tmpfile = 1;
 	get_file(h_file);
 	au_di(dentry)->di_htmpfile = h_file;
@@ -528,7 +526,7 @@ out_mnt:
 out_parent:
 	di_write_unlock(parent, AuLock_IW);
 	dput(parent);
-	di_write_unlock(dentry, AuLock_IPOS);
+	di_write_unlock(dentry, /*flags*/0);
 	if (!err)
 		goto out_si;
 	if (h_file)
@@ -871,7 +869,7 @@ struct dentry *aufs_mkdir(const struct mnt_idmap *idmap, struct inode *dir,
 	if (unlikely(!a))
 		goto out;
 
-	err = aufs_read_lock(dentry, AuLock_DW | AuLock_GEN | AuLock_IPOS);
+	err = aufs_read_lock(dentry, AuLock_DW | AuLock_GEN);
 	ret = ERR_PTR(err);
 	if (unlikely(err))
 		goto out_free;
@@ -955,7 +953,7 @@ out_unlock:
 		au_update_dbtop(dentry);
 		d_drop(dentry);
 	}
-	aufs_read_unlock(dentry, AuLock_DW | AuLock_IPOS);
+	aufs_read_unlock(dentry, AuLock_DW);
 out_free:
 	au_kfree_rcu(a);
 out:
