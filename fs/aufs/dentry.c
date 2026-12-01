@@ -1013,11 +1013,11 @@ static int simple_reval_dpath(struct dentry *dentry, unsigned int sigen)
 		return 0;
 
 	parent = dget_parent(dentry);
-	di_read_lock_parent(parent, AuLock_IR);
+	di_read_lock_parent(parent, AuLock_IR | AuLock_IPOS);
 	AuDebugOn(au_digen_test(parent, sigen));
 	au_dbg_verify_gen(parent, sigen);
 	err = au_refresh_dentry(dentry, parent);
-	di_read_unlock(parent, AuLock_IR);
+	di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
 	dput(parent);
 	AuTraceErr(err);
 	return err;
@@ -1053,9 +1053,9 @@ int au_reval_dpath(struct dentry *dentry, unsigned int sigen)
 			 * todo: consolidate with simple_reval_dpath(),
 			 * do_refresh() and au_reval_for_attr().
 			 */
-			di_read_lock_parent(parent, AuLock_IR);
+			di_read_lock_parent(parent, AuLock_IR | AuLock_IPOS);
 			err = au_refresh_dentry(d, parent);
-			di_read_unlock(parent, AuLock_IR);
+			di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
 		}
 
 		di_write_unlock_unless(d, dentry);
@@ -1166,7 +1166,8 @@ static int au_do_d_reval(struct au_d_reval_args *args)
 	 * i_mutex of parent dir may be held,
 	 * but we should not return 'invalid' due to busy.
 	 */
-	err = aufs_read_lock(dentry, AuLock_FLUSH | AuLock_DW | AuLock_NOPLM);
+	err = aufs_read_lock(dentry, AuLock_FLUSH | AuLock_DW | AuLock_NOPLM
+			     | AuLock_IPOS);
 	if (unlikely(err)) {
 		valid = err;
 		AuTraceErr(err);
@@ -1176,10 +1177,10 @@ static int au_do_d_reval(struct au_d_reval_args *args)
 	if (d_really_is_positive(dentry))
 		inode = d_inode(dentry);
 	err = au_d_reval_wlocked(dentry, inode);
-	di_downgrade_lock(dentry, AuLock_IR);
+	di_downgrade_lock(dentry, AuLock_IR | AuLock_IPOS);
 	if (!err)
 		err = au_d_reval_rlocked(args, inode);
-	aufs_read_unlock(dentry, AuLock_IR);
+	aufs_read_unlock(dentry, AuLock_IR | AuLock_IPOS);
 	AuTraceErr(err);
 	valid = !err;
 

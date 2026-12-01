@@ -229,16 +229,27 @@ static inline unsigned char au_do_ftest_si(struct au_sbinfo *sbi,
 #define AuWbrCreate(sbinfo, ...) \
 	((sbinfo)->si_wbr_create_ops->create(__VA_ARGS__))
 
-/* flags for si_read_lock()/aufs_read_lock()/di_read_lock() */
-#define AuLock_DW		BIT(0)		/* write-lock dentry */
-#define AuLock_IR		BIT(1)		/* read-lock inode */
-#define AuLock_IW		BIT(2)		/* write-lock inode */
+/*
+ * flags for si_{read,write}_lock(), aufs_read_{lock,unlock}(),
+ * aufs_read_and_write_lock2*() and the di_*() lock functions.  Each of them
+ * uses only some of these, and the entry macros require a constant.
+ * - AuLock_DW: aufs_read_lock() write-locks the dinfo instead of
+ *   read-locking it.
+ * - AuLock_IR / AuLock_IW: lock the iinfo too, read / write, and the dentry
+ *   must be positive.  di_downgrade_lock() with AuLock_IR downgrades the
+ *   iinfo too, and with AuLock_IW leaves it write-locked.
+ * - AuLock_DIRS: the pair of dentries for rename(2) are dirs, except
+ *   RENAME_EXCHANGE.
+ */
+#define AuLock_DW		BIT(0)		/* write-lock dinfo */
+#define AuLock_IR		BIT(1)		/* read-lock iinfo too */
+#define AuLock_IW		BIT(2)		/* write-lock iinfo too */
 #define AuLock_FLUSH		BIT(3)		/* wait for 'nowait' tasks */
-#define AuLock_DIRS		BIT(4)		/* target is a pair of dirs */
-						/* except RENAME_EXCHANGE */
+#define AuLock_DIRS		BIT(4)		/* a pair of dirs */
 #define AuLock_NOPLM		BIT(5)		/* return err in plm mode */
 #define AuLock_NOPLMW		BIT(6)		/* wait for plm mode ends */
 #define AuLock_GEN		BIT(7)		/* test digen/iigen */
+#define AuLock_IPOS		BIT(8)		/* transitional, see dinfo.c */
 #define au_ftest_lock(flags, name)	((flags) & AuLock_##name)
 #define au_fset_lock(flags, name) \
 	do { (flags) |= AuLock_##name; } while (0)
@@ -286,9 +297,8 @@ int do_si_write_lock_noplm(struct super_block *sb, int flags)
 
 /*
  * Entry points of si_rwsem.  @flags must be a constant, which selects the
- * function at compile time, so that each of them has a fixed contract:
- * with AuLock_NOPLM it may fail with -EAGAIN and nothing held, otherwise
- * it never fails.
+ * function, and so its annotations, at compile time: with AuLock_NOPLM it
+ * may fail with -EAGAIN and nothing held, otherwise it never fails.
  */
 #define si_read_lock(__sb, __flags) ({					\
 	struct super_block *_sb = (__sb);				\
@@ -317,8 +327,8 @@ int do_si_write_lock_noplm(struct super_block *sb, int flags)
 })
 
 /*
- * Context analysis: si_rwsem and di_rwsem are described.  The iinfo lock
- * taken with AuLock_IR is not, see dentry.h.
+ * do_aufs_read_*() and aufs_write_*() lock si_rwsem and the dinfo, and
+ * do_aufs_read_*_ii() lock the iinfo too.
  */
 void do_aufs_read_lock(struct dentry *dentry, int flags)
 	__acquires_shared(&au_sbi(dentry->d_sb)->si_rwsem)
@@ -338,6 +348,26 @@ void do_aufs_read_unlock(struct dentry *dentry, int flags)
 void do_aufs_read_unlock_dw(struct dentry *dentry, int flags)
 	__releases_shared(&au_sbi(dentry->d_sb)->si_rwsem)
 	__releases(AuDiRwsem(dentry));
+void do_aufs_read_lock_ii(struct dentry *dentry, int flags)
+	__acquires_shared(&au_sbi(dentry->d_sb)->si_rwsem)
+	__acquires_shared(AuDiRwsem(dentry), AuIiRwsemD(dentry));
+void do_aufs_read_lock_dw_ii(struct dentry *dentry, int flags)
+	__acquires_shared(&au_sbi(dentry->d_sb)->si_rwsem)
+	__acquires(AuDiRwsem(dentry), AuIiRwsemD(dentry));
+int do_aufs_read_lock_gen_noplm_ii(struct dentry *dentry, int flags)
+	__cond_acquires_shared(0, &au_sbi(dentry->d_sb)->si_rwsem)
+	__cond_acquires_shared(0, AuDiRwsem(dentry))
+	__cond_acquires_shared(0, AuIiRwsemD(dentry));
+int do_aufs_read_lock_gen_noplm_dw_ii(struct dentry *dentry, int flags)
+	__cond_acquires_shared(0, &au_sbi(dentry->d_sb)->si_rwsem)
+	__cond_acquires(0, AuDiRwsem(dentry))
+	__cond_acquires(0, AuIiRwsemD(dentry));
+void do_aufs_read_unlock_ii(struct dentry *dentry, int flags)
+	__releases_shared(&au_sbi(dentry->d_sb)->si_rwsem)
+	__releases_shared(AuDiRwsem(dentry), AuIiRwsemD(dentry));
+void do_aufs_read_unlock_dw_ii(struct dentry *dentry, int flags)
+	__releases_shared(&au_sbi(dentry->d_sb)->si_rwsem)
+	__releases(AuDiRwsem(dentry), AuIiRwsemD(dentry));
 void aufs_write_lock(struct dentry *dentry)
 	__acquires(&au_sbi(dentry->d_sb)->si_rwsem, AuDiRwsem(dentry));
 void aufs_write_unlock(struct dentry *dentry)
@@ -353,22 +383,44 @@ void aufs_read_and_write_unlock2(struct dentry *d1, struct dentry *d2)
 /*
  * Entry points of aufs_read_{lock,unlock}().  @flags must be a constant,
  * which selects the function at compile time.  AuLock_DW write-locks the
- * dinfo instead of read-locking it.  With AuLock_GEN or AuLock_NOPLM,
- * aufs_read_lock() may fail with nothing held, otherwise it never fails.
+ * dinfo instead of read-locking it.  AuLock_IR (without AuLock_DW) and
+ * AuLock_IW (with AuLock_DW) lock the iinfo too, and the dentry must be
+ * positive.  With AuLock_GEN or AuLock_NOPLM, aufs_read_lock() may fail with
+ * nothing held, otherwise it never fails.
  */
+#define aufs_read_lock_ii(_flags)					\
+	(!au_ftest_lock(_flags, IPOS)					\
+	 && (au_ftest_lock(_flags, DW)					\
+	     ? au_ftest_lock(_flags, IW) : au_ftest_lock(_flags, IR)))
+
 #define aufs_read_lock(__d, __flags) ({					\
 	struct dentry *_d = (__d);					\
 	const int _flags = (__flags);					\
 	int _err = 0;							\
+	const int _gen = au_ftest_lock(_flags, GEN)			\
+		|| au_ftest_lock(_flags, NOPLM);			\
+	const int _dw = au_ftest_lock(_flags, DW);			\
+	const int _ii = aufs_read_lock_ii(_flags);			\
 									\
 	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
-	if (au_ftest_lock(_flags, GEN) || au_ftest_lock(_flags, NOPLM)) { \
-		if (au_ftest_lock(_flags, DW))				\
-			_err = do_aufs_read_lock_gen_noplm_dw(_d, _flags); \
-		else							\
-			_err = do_aufs_read_lock_gen_noplm(_d, _flags);	\
-	} else if (au_ftest_lock(_flags, DW))				\
+	BUILD_BUG_ON(au_ftest_lock(__flags, DW)				\
+		     ? au_ftest_lock(__flags, IR)			\
+		     : au_ftest_lock(__flags, IW));			\
+									\
+	if (_gen && _dw && _ii)						\
+		_err = do_aufs_read_lock_gen_noplm_dw_ii(_d, _flags);	\
+	else if (_gen && _dw)						\
+		_err = do_aufs_read_lock_gen_noplm_dw(_d, _flags);	\
+	else if (_gen && _ii)						\
+		_err = do_aufs_read_lock_gen_noplm_ii(_d, _flags);	\
+	else if (_gen)							\
+		_err = do_aufs_read_lock_gen_noplm(_d, _flags);		\
+	else if (_dw && _ii)						\
+		do_aufs_read_lock_dw_ii(_d, _flags);			\
+	else if (_dw)							\
 		do_aufs_read_lock_dw(_d, _flags);			\
+	else if (_ii)							\
+		do_aufs_read_lock_ii(_d, _flags);			\
 	else								\
 		do_aufs_read_lock(_d, _flags);				\
 	_err;								\
@@ -379,8 +431,13 @@ void aufs_read_and_write_unlock2(struct dentry *d1, struct dentry *d2)
 	const int _flags = (__flags);					\
 									\
 	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
-	if (au_ftest_lock(_flags, DW))					\
-		do_aufs_read_unlock_dw(_d, _flags);			\
+	if (au_ftest_lock(_flags, DW)) {				\
+		if (aufs_read_lock_ii(_flags))				\
+			do_aufs_read_unlock_dw_ii(_d, _flags);		\
+		else							\
+			do_aufs_read_unlock_dw(_d, _flags);		\
+	} else if (aufs_read_lock_ii(_flags))				\
+		do_aufs_read_unlock_ii(_d, _flags);			\
 	else								\
 		do_aufs_read_unlock(_d, _flags);			\
 } while (0)

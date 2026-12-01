@@ -50,9 +50,9 @@ static int au_fsctx_reconfigure(struct fs_context *fc)
 	AuDebugOn(!IS_ROOT(root));
 	err = si_write_lock(sb, AuLock_FLUSH | AuLock_NOPLM);
 	if (!err) {
-		di_write_lock_child(root);
+		di_write_lock_child(root, AuLock_IPOS);
 		err = au_opts_verify(sb, fc->sb_flags, /*pending*/0);
-		di_write_unlock(root);
+		di_write_unlock(root, AuLock_IPOS);
 		si_write_unlock(sb);
 	}
 
@@ -61,7 +61,7 @@ static int au_fsctx_reconfigure(struct fs_context *fc)
 	err = si_write_lock(sb, AuLock_FLUSH | AuLock_NOPLM);
 	if (unlikely(err))
 		goto out;
-	di_write_lock_child(root);
+	di_write_lock_child(root, AuLock_IPOS);
 
 	/* au_opts_remount() may return an error */
 	err = au_opts_remount(sb, &a->opts);
@@ -77,7 +77,7 @@ static int au_fsctx_reconfigure(struct fs_context *fc)
 	}
 
 	au_fhsm_wrote_all(sb, /*force*/1); /* ?? */
-	di_write_unlock(root);
+	di_write_unlock(root, AuLock_IPOS);
 	si_write_unlock(sb);
 
 out:
@@ -125,7 +125,7 @@ static int au_fsctx_fill_super(struct super_block *sb, struct fs_context *fc)
 	root = sb->s_root;
 	inode = d_inode(root);
 	ii_write_lock_parent(inode);
-	di_write_unlock(root);
+	di_write_unlock(root, AuLock_IPOS);
 	/* the root iinfo was released by di_write_unlock() above */
 	__release(AuIiRwsem(inode));
 	si_write_unlock(sb);

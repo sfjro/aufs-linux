@@ -57,7 +57,7 @@ static int au_wbr_fd(const struct path *path, struct aufs_wbr_fd __user *arg)
 	br = NULL;
 	sb = path->dentry->d_sb;
 	root = sb->s_root;
-	aufs_read_lock(root, AuLock_IR);
+	aufs_read_lock(root, AuLock_IR | AuLock_IPOS);
 	bbot = au_sbbot(sb);
 	if (wbrfd.brid >= 0) {
 		wbi = au_br_index(sb, wbrfd.brid);
@@ -88,7 +88,7 @@ static int au_wbr_fd(const struct path *path, struct aufs_wbr_fd __user *arg)
 				   /*force_wr*/0);
 
 out_unlock:
-	aufs_read_unlock(root, AuLock_IR);
+	aufs_read_unlock(root, AuLock_IR | AuLock_IPOS);
 	err = PTR_ERR(h_file);
 	if (IS_ERR(h_file))
 		goto out_fd;

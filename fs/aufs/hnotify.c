@@ -381,7 +381,7 @@ cont_unlock:
 	dput(parent);
 
 	if (dentry)
-		di_write_lock_child(dentry);
+		di_write_lock_child(dentry, AuLock_IPOS);
 
 	return dentry;
 }
@@ -500,7 +500,7 @@ static void au_hn_bh(void *_args)
 	/* locked by lookup_wlock_by_{name,ino}(), not described */
 	if (dentry) {
 		if (au_di(dentry))
-			context_unsafe(di_write_unlock(dentry));
+			context_unsafe(di_write_unlock(dentry, AuLock_IPOS));
 		dput(dentry);
 	}
 	if (inode && try_iput) {

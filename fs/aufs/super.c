@@ -556,13 +556,13 @@ static int au_do_refresh(struct dentry *dentry, unsigned int dir_flags,
 {
 	int err;
 
-	di_write_lock_child(dentry);
-	di_read_lock_parent(parent, AuLock_IR);
+	di_write_lock_child(dentry, AuLock_IPOS);
+	di_read_lock_parent(parent, AuLock_IR | AuLock_IPOS);
 	err = au_refresh_dentry(dentry, parent);
 	if (!err && dir_flags)
 		au_hn_reset(d_inode(dentry), dir_flags);
-	di_read_unlock(parent, AuLock_IR);
-	di_write_unlock(dentry);
+	di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
+	di_write_unlock(dentry, AuLock_IPOS);
 
 	return err;
 }
@@ -734,13 +734,13 @@ void au_remount_refresh(struct super_block *sb, unsigned int do_idop)
 			sb->__s_d_op, sbi->si_iop_array);
 	}
 
-	di_write_unlock(root);
+	di_write_unlock(root, AuLock_IPOS);
 	err = au_refresh_d(sb, do_idop);
 	e = au_refresh_i(sb, do_idop);
 	if (unlikely(e && !err))
 		err = e;
 	/* aufs_write_lock() calls ..._child() */
-	di_write_lock_child(root);
+	di_write_lock_child(root, AuLock_IPOS);
 
 	au_cpup_attr_all(inode, /*force*/1);
 
@@ -833,7 +833,7 @@ static void aufs_kill_sb(struct super_block *sb)
 	if (root) {
 		/* aufs_write_lock(root), spelled out for context analysis */
 		si_write_lock(sb, AuLock_FLUSH | AuLock_NOPLMW);
-		di_write_lock_child(root);
+		di_write_lock_child(root, AuLock_IPOS);
 		au_kill_sb_fin(sb);
 		if (au_opt_test(sbinfo->si_mntflags, UDBA_HNOTIFY)) {
 			au_opt_set_udba(sbinfo->si_mntflags, UDBA_NONE);
@@ -841,7 +841,7 @@ static void aufs_kill_sb(struct super_block *sb)
 		}
 		au_kill_sb_pclr(sb);
 		au_dr_opt_flush(sb);
-		di_write_unlock(root);
+		di_write_unlock(root, AuLock_IPOS);
 		si_write_unlock(sb);
 	} else {
 		/* the mount failed */

@@ -106,7 +106,7 @@ static void au_do_dir_ts(void *arg)
 	if (d_really_is_negative(a->dentry))
 		goto out;
 	/* no dir->i_mutex lock */
-	aufs_read_lock(a->dentry, AuLock_DW); /* noflush */
+	aufs_read_lock(a->dentry, AuLock_DW | AuLock_IPOS); /* noflush */
 
 	dir = d_inode(a->dentry);
 	btop = au_ibtop(dir);
@@ -143,7 +143,7 @@ static void au_do_dir_ts(void *arg)
 	au_cpup_attr_timesizes(dir);
 
 out_unlock:
-	aufs_read_unlock(a->dentry, AuLock_DW);
+	aufs_read_unlock(a->dentry, AuLock_DW | AuLock_IPOS);
 out:
 	dput(a->dentry);
 	au_nwt_done(&au_sbi(sb)->si_nowait);
@@ -415,7 +415,7 @@ static int aufs_fsync_dir(struct file *file, loff_t start, loff_t end,
 		goto out;
 	err = au_do_fsync_dir(file, datasync);
 	au_cpup_attr_timesizes(inode);
-	di_write_unlock(dentry);
+	di_write_unlock(dentry, AuLock_IPOS);
 	fi_write_unlock(file);
 
 out:
@@ -447,7 +447,7 @@ static int aufs_iterate_shared(struct file *file, struct dir_context *ctx)
 	err = au_alive_dir(dentry);
 	if (!err)
 		err = au_vdir_init(file);
-	di_downgrade_lock(dentry, AuLock_IR);
+	di_downgrade_lock(dentry, AuLock_IR | AuLock_IPOS);
 	if (unlikely(err))
 		goto out_unlock;
 
@@ -461,7 +461,7 @@ static int aufs_iterate_shared(struct file *file, struct dir_context *ctx)
 		 * encode_fh() and others.
 		 */
 		atomic_inc(&h_inode->i_count);
-		di_read_unlock(dentry, AuLock_IR);
+		di_read_unlock(dentry, AuLock_IR | AuLock_IPOS);
 		si_read_unlock(sb);
 		err = au_vdir_fill_de(file, ctx);
 		fsstack_copy_attr_atime(inode, h_inode);
@@ -473,7 +473,7 @@ static int aufs_iterate_shared(struct file *file, struct dir_context *ctx)
 	}
 
 out_unlock:
-	di_read_unlock(dentry, AuLock_IR);
+	di_read_unlock(dentry, AuLock_IR | AuLock_IPOS);
 	fi_write_unlock(file);
 out:
 	si_read_unlock(sb);

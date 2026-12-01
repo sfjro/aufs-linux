@@ -160,7 +160,7 @@ int au_di_realloc(struct au_dinfo *dinfo, int nbr, int may_shrink)
 /* ---------------------------------------------------------------------- */
 
 static void ii_write_lock_lsc(struct inode *inode, unsigned int lsc)
-	__context_unsafe(/* ii_rwsem: not in the di_*() contract */)
+	__acquires(AuIiRwsem(inode))
 {
 	switch (lsc) {
 	case AuLsc_DI_CHILD:
@@ -187,7 +187,7 @@ static void ii_write_lock_lsc(struct inode *inode, unsigned int lsc)
 }
 
 static void ii_read_lock_lsc(struct inode *inode, unsigned int lsc)
-	__context_unsafe(/* ii_rwsem: not in the di_*() contract */)
+	__acquires_shared(AuIiRwsem(inode))
 {
 	switch (lsc) {
 	case AuLsc_DI_CHILD:
@@ -213,7 +213,92 @@ static void ii_read_lock_lsc(struct inode *inode, unsigned int lsc)
 	}
 }
 
-void di_read_lock(struct dentry *d, int flags, unsigned int lsc)
+/*
+ * do_di_ii_*() lock the iinfo too, and the dentry must be positive.
+ * do_di_*() never touch the iinfo.
+ */
+void do_di_read_lock(struct dentry *d, unsigned int lsc)
+{
+	au_rw_read_lock_nested(AuDiRwsem(d), lsc);
+}
+
+void do_di_ii_read_lock(struct dentry *d, unsigned int lsc)
+{
+	AuDebugOn(!d_really_is_positive(d));
+	au_rw_read_lock_nested(AuDiRwsem(d), lsc);
+	ii_read_lock_lsc(d_inode(d), lsc);
+}
+
+void do_di_read_unlock(struct dentry *d)
+{
+	au_rw_read_unlock(AuDiRwsem(d));
+}
+
+void do_di_ii_read_unlock(struct dentry *d)
+{
+	au_dbg_verify_dinode(d);
+	ii_read_unlock(d_inode(d));
+	au_rw_read_unlock(AuDiRwsem(d));
+}
+
+void do_di_downgrade_lock(struct dentry *d)
+{
+	au_rw_dgrade_lock(AuDiRwsem(d));
+}
+
+/*
+ * clang (23.1) warns "acquired exclusively and shared in the same scope" for
+ * the second lock in the body of a function which releases and acquires
+ * shared two locks.  The callers are still checked against its annotations.
+ */
+void do_di_ii_downgrade_lock(struct dentry *d)
+	__context_unsafe(/* see above */)
+{
+	ii_downgrade_lock(d_inode(d));
+	au_rw_dgrade_lock(AuDiRwsem(d));
+}
+
+void do_di_write_lock(struct dentry *d, unsigned int lsc)
+{
+	au_rw_write_lock_nested(AuDiRwsem(d), lsc);
+}
+
+void do_di_ii_write_lock(struct dentry *d, unsigned int lsc)
+{
+	AuDebugOn(!d_really_is_positive(d));
+	au_rw_write_lock_nested(AuDiRwsem(d), lsc);
+	ii_write_lock_lsc(d_inode(d), lsc);
+}
+
+void do_di_write_unlock(struct dentry *d)
+{
+	au_rw_write_unlock(AuDiRwsem(d));
+}
+
+void do_di_ii_write_unlock(struct dentry *d)
+{
+	au_dbg_verify_dinode(d);
+	ii_write_unlock(d_inode(d));
+	au_rw_write_unlock(AuDiRwsem(d));
+}
+
+/*
+ * transitional: AuLock_IPOS, the iinfo is locked only when the dentry is
+ * positive.  It is not described for context analysis.
+ */
+static void ii_write_lock_lsc_ipos(struct inode *inode, unsigned int lsc)
+	__context_unsafe(/* AuLock_IPOS: not annotated */)
+{
+	ii_write_lock_lsc(inode, lsc);
+}
+
+static void ii_read_lock_lsc_ipos(struct inode *inode, unsigned int lsc)
+	__context_unsafe(/* AuLock_IPOS: not annotated */)
+{
+	ii_read_lock_lsc(inode, lsc);
+}
+
+void di_read_lock_do_ipos(struct dentry *d, int flags, unsigned int lsc)
 {
 	struct inode *inode;
 
@@ -221,19 +306,19 @@ void di_read_lock(struct dentry *d, int flags, unsigned int lsc)
 	if (d_really_is_positive(d)) {
 		inode = d_inode(d);
 		if (au_ftest_lock(flags, IW))
-			ii_write_lock_lsc(inode, lsc);
+			ii_write_lock_lsc_ipos(inode, lsc);
 		else if (au_ftest_lock(flags, IR))
-			ii_read_lock_lsc(inode, lsc);
+			ii_read_lock_lsc_ipos(inode, lsc);
 	}
 }
 
-void di_read_unlock(struct dentry *d, int flags)
+void di_read_unlock_do_ipos(struct dentry *d, int flags)
 {
 	struct inode *inode;
 
 	if (d_really_is_positive(d)) {
 		inode = d_inode(d);
-		/* ii_rwsem is not part of the di_*() contract */
+		/* ii_rwsem is not annotated */
 		if (au_ftest_lock(flags, IW)) {
 			au_dbg_verify_dinode(d);
 			context_unsafe(ii_write_unlock(inode));
@@ -245,30 +330,30 @@ void di_read_unlock(struct dentry *d, int flags)
 	au_rw_read_unlock(AuDiRwsem(d));
 }
 
-static void do_ii_downgrade_lock(struct inode *inode)
-	__context_unsafe(/* ii_rwsem: not in the di_*() contract */)
+static void ii_downgrade_lock_ipos(struct inode *inode)
+	__context_unsafe(/* AuLock_IPOS: not annotated */)
 {
 	ii_downgrade_lock(inode);
 }
 
-void di_downgrade_lock(struct dentry *d, int flags)
+void di_downgrade_lock_do_ipos(struct dentry *d, int flags)
 {
 	if (d_really_is_positive(d) && au_ftest_lock(flags, IR))
-		do_ii_downgrade_lock(d_inode(d));
+		ii_downgrade_lock_ipos(d_inode(d));
 	au_rw_dgrade_lock(AuDiRwsem(d));
 }
 
-void di_write_lock(struct dentry *d, unsigned int lsc)
+void di_write_lock_do_ipos(struct dentry *d, unsigned int lsc)
 {
 	au_rw_write_lock_nested(AuDiRwsem(d), lsc);
 	if (d_really_is_positive(d))
-		ii_write_lock_lsc(d_inode(d), lsc);
+		ii_write_lock_lsc_ipos(d_inode(d), lsc);
 }
 
-void di_write_unlock(struct dentry *d)
+void di_write_unlock_do_ipos(struct dentry *d)
 {
 	au_dbg_verify_dinode(d);
-	/* ii_rwsem is not part of the di_*() contract */
+	/* ii_rwsem is not annotated */
 	if (d_really_is_positive(d))
 		context_unsafe(ii_write_unlock(d_inode(d)));
 	au_rw_write_unlock(AuDiRwsem(d));
@@ -282,11 +367,11 @@ void di_write_lock2_child(struct dentry *d1, struct dentry *d2, int isdir)
 
 	if ((isdir && au_test_subdir(d1, d2))
 	    || d1 < d2) {
-		di_write_lock_child(d1);
-		di_write_lock_child2(d2);
+		di_write_lock_child(d1, AuLock_IPOS);
+		di_write_lock_child2(d2, AuLock_IPOS);
 	} else {
-		di_write_lock_child(d2);
-		di_write_lock_child2(d1);
+		di_write_lock_child(d2, AuLock_IPOS);
+		di_write_lock_child2(d1, AuLock_IPOS);
 	}
 }
 
@@ -298,21 +383,21 @@ void di_write_lock2_parent(struct dentry *d1, struct dentry *d2, int isdir)
 
 	if ((isdir && au_test_subdir(d1, d2))
 	    || d1 < d2) {
-		di_write_lock_parent(d1);
-		di_write_lock_parent2(d2);
+		di_write_lock_parent(d1, AuLock_IPOS);
+		di_write_lock_parent2(d2, AuLock_IPOS);
 	} else {
-		di_write_lock_parent(d2);
-		di_write_lock_parent2(d1);
+		di_write_lock_parent(d2, AuLock_IPOS);
+		di_write_lock_parent2(d1, AuLock_IPOS);
 	}
 }
 
 void di_write_unlock2(struct dentry *d1, struct dentry *d2)
 {
-	di_write_unlock(d1);
+	di_write_unlock(d1, AuLock_IPOS);
 	if (d_inode(d1) == d_inode(d2))
 		au_rw_write_unlock(AuDiRwsem(d2));
 	else
-		di_write_unlock(d2);
+		di_write_unlock(d2, AuLock_IPOS);
 }
 
 /* ---------------------------------------------------------------------- */

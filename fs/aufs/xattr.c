@@ -268,7 +268,7 @@ static ssize_t au_lgxattr(struct dentry *dentry, struct inode *inode,
 	err = au_h_path_getattr(dentry, inode, /*force*/1, &h_path);
 	if (!err) {
 		err = au_do_lgxattr(&h_path, arg);
-		di_read_unlock(dentry, AuLock_IR);
+		di_read_unlock(dentry, AuLock_IR | AuLock_IPOS);
 	}
 	si_read_unlock(sb);
 

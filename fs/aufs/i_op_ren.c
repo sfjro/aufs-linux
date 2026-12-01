@@ -951,12 +951,12 @@ static int au_ren_need_wh_diffdir(struct au_ren_args *a)
 	 * this temporary unlock is safe,
 	 * because both dir->i_mutex are locked.
 	 */
-	di_write_unlock(a->dst_parent);
-	di_write_lock_parent(a->src_parent);
+	di_write_unlock(a->dst_parent, AuLock_IPOS);
+	di_write_lock_parent(a->src_parent, AuLock_IPOS);
 	err = au_wr_dir_need_wh(a->src_dentry,
 				au_ftest_ren(a->auren_flags, ISDIR_SRC),
 				&a->btgt);
-	di_write_unlock(a->src_parent);
+	di_write_unlock(a->src_parent, AuLock_IPOS);
 	di_write_lock2_parent(a->src_parent, a->dst_parent, /*isdir*/1);
 	au_fclr_ren(a->auren_flags, ISSAMEDIR);
 
@@ -968,7 +968,7 @@ static void au_ren_unlock_parents(struct au_ren_args *a)
 	__context_unsafe(/* the src parent lock is kept in ISSAMEDIR */)
 {
 	if (au_ftest_ren(a->auren_flags, ISSAMEDIR))
-		di_write_unlock(a->dst_parent);
+		di_write_unlock(a->dst_parent, AuLock_IPOS);
 	else
 		di_write_unlock2(a->src_parent, a->dst_parent);
 }
@@ -1076,7 +1076,7 @@ int aufs_rename(const struct mnt_idmap *idmap,
 		goto out_unlock;
 
 	au_fset_ren(a->auren_flags, ISSAMEDIR); /* temporary */
-	di_write_lock_parent(a->dst_parent);
+	di_write_lock_parent(a->dst_parent, AuLock_IPOS);
 
 	/* which branch we process */
 	err = au_ren_wbr(a);

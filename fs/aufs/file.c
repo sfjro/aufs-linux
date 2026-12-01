@@ -145,7 +145,7 @@ static int au_cmoo(struct dentry *dentry)
 		goto out;
 
 	parent = dget_parent(dentry);
-	di_write_lock_parent(parent);
+	di_write_lock_parent(parent, AuLock_IPOS);
 	err = au_wbr_do_copyup_bu(dentry, cpg.bsrc - 1);
 	cpg.bdst = err;
 	if (unlikely(err < 0)) {
@@ -159,7 +159,7 @@ static int au_cmoo(struct dentry *dentry)
 	if (unlikely(err))
 		goto out_dgrade;
 
-	di_downgrade_lock(parent, AuLock_IR);
+	di_downgrade_lock(parent, AuLock_IR | AuLock_IPOS);
 	udba = au_opt_udba(sb);
 	err = au_pin(&pin, dentry, cpg.bdst, udba,
 		     AuPin_DI_LOCKED | AuPin_MNT_WRITE);
@@ -192,9 +192,9 @@ static int au_cmoo(struct dentry *dentry)
 	goto out_parent; /* success */
 
 out_dgrade:
-	di_downgrade_lock(parent, AuLock_IR);
+	di_downgrade_lock(parent, AuLock_IR | AuLock_IPOS);
 out_parent:
-	di_read_unlock(parent, AuLock_IR);
+	di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
 	dput(parent);
 out:
 	AuTraceErr(err);
@@ -217,23 +217,23 @@ int au_do_open(struct file *file, struct au_do_open_args *args)
 
 	dentry = file->f_path.dentry;
 	AuDebugOn(IS_ERR_OR_NULL(dentry));
-	di_write_lock_child(dentry);
+	di_write_lock_child(dentry, AuLock_IPOS);
 	err = au_cmoo(dentry);
 	if (!err) {
 		if (!aopen) {
 			err = args->open(file, vfsub_file_flags(file),
 					 au_di(dentry)->di_htmpfile);
-			di_write_unlock(dentry);
+			di_write_unlock(dentry, AuLock_IPOS);
 		} else {
-			di_downgrade_lock(dentry, AuLock_IR);
+			di_downgrade_lock(dentry, AuLock_IR | AuLock_IPOS);
 			lockdep_off();
 			err = args->open(file, vfsub_file_flags(file),
 					 args->h_file);
 			lockdep_on();
-			di_read_unlock(dentry, AuLock_IR);
+			di_read_unlock(dentry, AuLock_IR | AuLock_IPOS);
 		}
 	} else
-		di_write_unlock(dentry);
+		di_write_unlock(dentry, AuLock_IPOS);
 
 	finfo = au_fi(file);
 	if (!err) {
@@ -415,7 +415,7 @@ int au_ready_to_write(struct file *file, loff_t len, struct au_pin *pin)
 
 	/* need to cpup or reopen */
 	parent = dget_parent(cpg.dentry);
-	di_write_lock_parent(parent);
+	di_write_lock_parent(parent, AuLock_IPOS);
 	err = AuWbrCopyup(au_sbi(sb), cpg.dentry);
 	cpg.bdst = err;
 	if (unlikely(err < 0))
@@ -441,7 +441,7 @@ int au_ready_to_write(struct file *file, loff_t len, struct au_pin *pin)
 	    || !d_unhashed(cpg.dentry)	/* copyup and reopen */
 		) {
 		h_file = au_h_open_pre(cpg.dentry, cpg.bsrc, /*force_wr*/0);
-		di_downgrade_lock(parent, AuLock_IR);
+		di_downgrade_lock(parent, AuLock_IR | AuLock_IPOS);
 		if (IS_ERR(h_file))
 			err = PTR_ERR(h_file);
 		else {
@@ -457,7 +457,7 @@ int au_ready_to_write(struct file *file, loff_t len, struct au_pin *pin)
 		 * h_open_pre/post() are unnecessary.
 		 */
 		err = au_ready_to_write_wh(file, len, cpg.bdst, pin);
-		di_downgrade_lock(parent, AuLock_IR);
+		di_downgrade_lock(parent, AuLock_IR | AuLock_IPOS);
 	}
 
 	if (!err) {
@@ -470,9 +470,9 @@ int au_ready_to_write(struct file *file, loff_t len, struct au_pin *pin)
 	goto out_unlock;
 
 out_dgrade:
-	di_downgrade_lock(parent, AuLock_IR);
+	di_downgrade_lock(parent, AuLock_IR | AuLock_IPOS);
 out_unlock:
-	di_read_unlock(parent, AuLock_IR);
+	di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
 out_dput:
 	dput(parent);
 out:
@@ -543,7 +543,7 @@ static int au_file_refresh_by_inode(struct file *file, int *need_reopen)
 		err = 0;
 	}
 
-	di_read_lock_parent(parent, AuLock_IR);
+	di_read_lock_parent(parent, AuLock_IR | AuLock_IPOS);
 	hi_wh = au_hi_wh(inode, cpg.bdst);
 	if (!S_ISDIR(inode->i_mode)
 	    && au_opt_test(au_mntflags(sb), PLINK)
@@ -568,7 +568,7 @@ static int au_file_refresh_by_inode(struct file *file, int *need_reopen)
 	}
 
 out_unlock:
-	di_read_unlock(parent, AuLock_IR);
+	di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
 out_parent:
 	dput(parent);
 out:
@@ -725,9 +725,9 @@ static int au_do_reval_and_lock_fdi(struct file *file,
 	fi_write_lock_nested(file, fi_lsc);
 	figen = au_figen(file);
 	if (!fi_lsc)
-		di_write_lock_child(dentry);
+		di_write_lock_child(dentry, AuLock_IPOS);
 	else
-		di_write_lock_child2(dentry);
+		di_write_lock_child2(dentry, AuLock_IPOS);
 	btop = au_dbtop(dentry);
 	pseudo_link = (btop != au_ibtop(inode));
 	if (sigen == figen && !pseudo_link && au_fbtop(file) == btop)
@@ -742,7 +742,7 @@ static int au_do_reval_and_lock_fdi(struct file *file,
 	if (!err)
 		err = refresh_file(file, reopen);
 	if (unlikely(err)) {
-		di_write_unlock(dentry);
+		di_write_unlock(dentry, AuLock_IPOS);
 		fi_write_unlock(file);
 	}
 
@@ -765,7 +765,7 @@ int au_reval_and_read_lock_fdi(struct file *file,
 
 	err = au_do_reval_and_lock_fdi(file, reopen, fi_lsc);
 	if (!err) {
-		di_downgrade_lock(file->f_path.dentry, AuLock_IR);
+		di_downgrade_lock(file->f_path.dentry, AuLock_IR | AuLock_IPOS);
 		fi_downgrade_lock(file);
 	}
 
