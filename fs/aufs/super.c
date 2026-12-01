@@ -787,7 +787,6 @@ const struct super_operations aufs_sop = {
 /* ---------------------------------------------------------------------- */
 
 int au_alloc_root(struct super_block *sb)
-	__context_unsafe(/* locked by au_di_init(), published as sb->s_root */)
 {
 	int err;
 	struct inode *inode;
@@ -812,11 +811,12 @@ int au_alloc_root(struct super_block *sb)
 	if (IS_ERR(root))
 		goto out;
 
-	err = au_di_init(root);
-	if (!err) {
-		sb->s_root = root;
+	/* publish first, so that the dinfo lock is named through sb->s_root */
+	sb->s_root = root;
+	err = au_di_init(sb->s_root);
+	if (!err)
 		return 0; /* success */
-	}
+	sb->s_root = NULL;
 	dput(root);
 
 out:
