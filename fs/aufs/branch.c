@@ -737,7 +737,7 @@ out:
 
 static int test_children_busy(struct dentry *root, aufs_bindex_t bindex,
 			      const unsigned int verbose)
-	__must_hold(&au_di(root)->di_rwsem)
+	__must_hold(AuDiRwsem(root))
 {
 	int err;
 	unsigned int sigen;
@@ -795,7 +795,7 @@ out:
 
 static int test_file_busy(struct super_block *sb, aufs_bindex_t br_id,
 			  struct file **to_free, int opened)
-	__must_hold(&au_di(sb->s_root)->di_rwsem)
+	__must_hold(AuDiRwsem(sb->s_root))
 {
 	int err, idx;
 	unsigned long long ull, max;

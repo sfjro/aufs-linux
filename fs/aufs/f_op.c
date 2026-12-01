@@ -205,7 +205,7 @@ struct au_write_pre {
  */
 static int au_write_pre(struct file *file, int do_ready,
 			struct au_write_pre *wpre, struct file **h_file)
-	__cond_acquires(0, &au_ii(file_inode(file))->ii_rwsem)
+	__cond_acquires(0, AuIiRwsem(file_inode(file)))
 	__context_unsafe(/* iinfo is locked by di_write_lock() inside */)
 {
 	struct dentry *dentry;
@@ -249,14 +249,14 @@ out:
 }
 
 static void au_write_pre_unlock(struct file *file)
-	__releases(&au_ii(file_inode(file))->ii_rwsem)
+	__releases(AuIiRwsem(file_inode(file)))
 {
 	ii_write_unlock(file_inode(file));
 }
 
 static void au_write_post(struct file *file, struct file *h_file,
 			  struct au_write_pre *wpre, ssize_t written)
-	__releases(&au_ii(file_inode(file))->ii_rwsem)
+	__releases(AuIiRwsem(file_inode(file)))
 {
 	struct inode *inode, *h_inode;
 

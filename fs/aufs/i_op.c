@@ -154,7 +154,7 @@ out:
  */
 static void au_lookup_post(struct dentry *dentry, struct inode *inode,
 			   struct dentry *ret)
-	__releases(&au_ii(inode)->ii_rwsem)
+	__releases(AuIiRwsem(inode))
 {
 	if (!IS_ERR(ret)) {
 		iput(inode);
@@ -162,7 +162,7 @@ static void au_lookup_post(struct dentry *dentry, struct inode *inode,
 			ii_write_unlock(inode);
 		else
 			/* now released through the dinfo of @dentry */
-			__release(&au_ii(inode)->ii_rwsem);
+			__release(AuIiRwsem(inode));
 	} else {
 		ii_write_unlock(inode);
 		iput(inode);

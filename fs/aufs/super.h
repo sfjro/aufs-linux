@@ -259,11 +259,11 @@ void au_iarray_free(struct inode **a, unsigned long long max);
 
 /* called with the root dinfo write-locked, which it drops temporarily */
 void au_remount_refresh(struct super_block *sb, unsigned int do_idop)
-	__must_hold(&au_di(sb->s_root)->di_rwsem);
+	__must_hold(AuDiRwsem(sb->s_root));
 extern const struct super_operations aufs_sop;
 /* returns 0 with the dinfo of the new sb->s_root write-locked */
 int au_alloc_root(struct super_block *sb)
-	__cond_acquires(0, &au_di(sb->s_root)->di_rwsem);
+	__cond_acquires(0, AuDiRwsem(sb->s_root));
 extern struct file_system_type aufs_fs_type;
 
 /* sbinfo.c */
@@ -322,33 +322,33 @@ int do_si_write_lock_noplm(struct super_block *sb, int flags)
  */
 void do_aufs_read_lock(struct dentry *dentry, int flags)
 	__acquires_shared(&au_sbi(dentry->d_sb)->si_rwsem)
-	__acquires_shared(&au_di(dentry)->di_rwsem);
+	__acquires_shared(AuDiRwsem(dentry));
 void do_aufs_read_lock_dw(struct dentry *dentry, int flags)
 	__acquires_shared(&au_sbi(dentry->d_sb)->si_rwsem)
-	__acquires(&au_di(dentry)->di_rwsem);
+	__acquires(AuDiRwsem(dentry));
 int do_aufs_read_lock_gen_noplm(struct dentry *dentry, int flags)
 	__cond_acquires_shared(0, &au_sbi(dentry->d_sb)->si_rwsem)
-	__cond_acquires_shared(0, &au_di(dentry)->di_rwsem);
+	__cond_acquires_shared(0, AuDiRwsem(dentry));
 int do_aufs_read_lock_gen_noplm_dw(struct dentry *dentry, int flags)
 	__cond_acquires_shared(0, &au_sbi(dentry->d_sb)->si_rwsem)
-	__cond_acquires(0, &au_di(dentry)->di_rwsem);
+	__cond_acquires(0, AuDiRwsem(dentry));
 void do_aufs_read_unlock(struct dentry *dentry, int flags)
 	__releases_shared(&au_sbi(dentry->d_sb)->si_rwsem)
-	__releases_shared(&au_di(dentry)->di_rwsem);
+	__releases_shared(AuDiRwsem(dentry));
 void do_aufs_read_unlock_dw(struct dentry *dentry, int flags)
 	__releases_shared(&au_sbi(dentry->d_sb)->si_rwsem)
-	__releases(&au_di(dentry)->di_rwsem);
+	__releases(AuDiRwsem(dentry));
 void aufs_write_lock(struct dentry *dentry)
-	__acquires(&au_sbi(dentry->d_sb)->si_rwsem, &au_di(dentry)->di_rwsem);
+	__acquires(&au_sbi(dentry->d_sb)->si_rwsem, AuDiRwsem(dentry));
 void aufs_write_unlock(struct dentry *dentry)
-	__releases(&au_sbi(dentry->d_sb)->si_rwsem, &au_di(dentry)->di_rwsem);
+	__releases(&au_sbi(dentry->d_sb)->si_rwsem, AuDiRwsem(dentry));
 int aufs_read_and_write_lock2(struct dentry *d1, struct dentry *d2, int flags)
 	__cond_acquires_shared(0, &au_sbi(d1->d_sb)->si_rwsem)
-	__cond_acquires(0, &au_di(d1)->di_rwsem)
-	__cond_acquires(0, &au_di(d2)->di_rwsem);
+	__cond_acquires(0, AuDiRwsem(d1))
+	__cond_acquires(0, AuDiRwsem(d2));
 void aufs_read_and_write_unlock2(struct dentry *d1, struct dentry *d2)
 	__releases_shared(&au_sbi(d1->d_sb)->si_rwsem)
-	__releases(&au_di(d1)->di_rwsem, &au_di(d2)->di_rwsem);
+	__releases(AuDiRwsem(d1), AuDiRwsem(d2));
 
 /*
  * Entry points of aufs_read_{lock,unlock}().  @flags must be a constant,

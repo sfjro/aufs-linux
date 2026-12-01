@@ -159,7 +159,7 @@ int au_di_realloc(struct au_dinfo *dinfo, int nbr, int may_shrink)
 
 /* ---------------------------------------------------------------------- */
 
-static void do_ii_write_lock(struct inode *inode, unsigned int lsc)
+static void ii_write_lock_lsc(struct inode *inode, unsigned int lsc)
 	__context_unsafe(/* ii_rwsem: not in the di_*() contract */)
 {
 	switch (lsc) {
@@ -186,7 +186,7 @@ static void do_ii_write_lock(struct inode *inode, unsigned int lsc)
 	}
 }
 
-static void do_ii_read_lock(struct inode *inode, unsigned int lsc)
+static void ii_read_lock_lsc(struct inode *inode, unsigned int lsc)
 	__context_unsafe(/* ii_rwsem: not in the di_*() contract */)
 {
 	switch (lsc) {
@@ -221,9 +221,9 @@ void di_read_lock(struct dentry *d, int flags, unsigned int lsc)
 	if (d_really_is_positive(d)) {
 		inode = d_inode(d);
 		if (au_ftest_lock(flags, IW))
-			do_ii_write_lock(inode, lsc);
+			ii_write_lock_lsc(inode, lsc);
 		else if (au_ftest_lock(flags, IR))
-			do_ii_read_lock(inode, lsc);
+			ii_read_lock_lsc(inode, lsc);
 	}
 }
 
@@ -262,7 +262,7 @@ void di_write_lock(struct dentry *d, unsigned int lsc)
 {
 	au_rw_write_lock_nested(AuDiRwsem(d), lsc);
 	if (d_really_is_positive(d))
-		do_ii_write_lock(d_inode(d), lsc);
+		ii_write_lock_lsc(d_inode(d), lsc);
 }
 
 void di_write_unlock(struct dentry *d)

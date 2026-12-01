@@ -127,7 +127,7 @@ static int au_fsctx_fill_super(struct super_block *sb, struct fs_context *fc)
 	ii_write_lock_parent(inode);
 	di_write_unlock(root);
 	/* the root iinfo was released by di_write_unlock() above */
-	__release(&au_ii(inode)->ii_rwsem);
+	__release(AuIiRwsem(inode));
 	si_write_unlock(sb);
 
 	/* lock vfs_inode first, then aufs. */

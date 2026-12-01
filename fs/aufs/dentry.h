@@ -91,7 +91,7 @@ void au_di_swap(struct au_dinfo *a, struct au_dinfo *b);
 void au_di_cp(struct au_dinfo *dst, struct au_dinfo *src);
 /* returns 0 with the new dinfo write-locked */
 int au_di_init(struct dentry *dentry)
-	__cond_acquires(0, &au_di(dentry)->di_rwsem);
+	__cond_acquires(0, AuDiRwsem(dentry));
 void au_di_fin(struct dentry *dentry);
 int au_di_realloc(struct au_dinfo *dinfo, int nbr, int may_shrink);
 
@@ -101,21 +101,21 @@ int au_di_realloc(struct au_dinfo *dinfo, int nbr, int may_shrink);
  * AuLock_IR), which cannot be expressed as a static contract.
  */
 void di_read_lock(struct dentry *d, int flags, unsigned int lsc)
-	__acquires_shared(&au_di(d)->di_rwsem);
+	__acquires_shared(AuDiRwsem(d));
 void di_read_unlock(struct dentry *d, int flags)
-	__releases_shared(&au_di(d)->di_rwsem);
+	__releases_shared(AuDiRwsem(d));
 void di_downgrade_lock(struct dentry *d, int flags)
-	__releases(&au_di(d)->di_rwsem) __acquires_shared(&au_di(d)->di_rwsem);
+	__releases(AuDiRwsem(d)) __acquires_shared(AuDiRwsem(d));
 void di_write_lock(struct dentry *d, unsigned int lsc)
-	__acquires(&au_di(d)->di_rwsem);
+	__acquires(AuDiRwsem(d));
 void di_write_unlock(struct dentry *d)
-	__releases(&au_di(d)->di_rwsem);
+	__releases(AuDiRwsem(d));
 void di_write_lock2_child(struct dentry *d1, struct dentry *d2, int isdir)
-	__acquires(&au_di(d1)->di_rwsem, &au_di(d2)->di_rwsem);
+	__acquires(AuDiRwsem(d1), AuDiRwsem(d2));
 void di_write_lock2_parent(struct dentry *d1, struct dentry *d2, int isdir)
-	__acquires(&au_di(d1)->di_rwsem, &au_di(d2)->di_rwsem);
+	__acquires(AuDiRwsem(d1), AuDiRwsem(d2));
 void di_write_unlock2(struct dentry *d1, struct dentry *d2)
-	__releases(&au_di(d1)->di_rwsem, &au_di(d2)->di_rwsem);
+	__releases(AuDiRwsem(d1), AuDiRwsem(d2));
 
 struct dentry *au_h_dptr(struct dentry *dentry, aufs_bindex_t bindex);
 struct dentry *au_h_d_alias(struct dentry *dentry, aufs_bindex_t bindex);
@@ -162,12 +162,12 @@ enum {
  */
 #define AuReadLockFunc(name, lsc) \
 static inline void di_read_lock_##name(struct dentry *d, int flags) \
-	__acquires_shared(&au_di(d)->di_rwsem) \
+	__acquires_shared(AuDiRwsem(d)) \
 { di_read_lock(d, flags, AuLsc_DI_##lsc); }
 
 #define AuWriteLockFunc(name, lsc) \
 static inline void di_write_lock_##name(struct dentry *d) \
-	__acquires(&au_di(d)->di_rwsem) \
+	__acquires(AuDiRwsem(d)) \
 { di_write_lock(d, AuLsc_DI_##lsc); }
 
 #define AuRWLockFuncs(name, lsc) \

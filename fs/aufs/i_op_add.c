@@ -45,7 +45,7 @@ static int epilog(struct inode *dir, aufs_bindex_t bindex,
 	if (!err) {
 		d_instantiate(dentry, inode);
 		/* now released through the dinfo of @dentry */
-		__release(&au_ii(inode)->ii_rwsem);
+		__release(AuIiRwsem(inode));
 		dir = d_inode(dentry->d_parent); /* dir inode is locked */
 		IMustLock(dir);
 		au_dir_ts(dir, bindex);
@@ -512,7 +512,7 @@ int aufs_tmpfile(const struct mnt_idmap *idmap, struct inode *dir,
 	au_ii(inode)->ii_tmpfile = 1;
 	d_tmpfile(file, inode);
 	/* now released through the dinfo of @dentry */
-	__release(&au_ii(inode)->ii_rwsem);
+	__release(AuIiRwsem(inode));
 	au_di(dentry)->di_tmpfile = 1;
 	get_file(h_file);
 	au_di(dentry)->di_htmpfile = h_file;
