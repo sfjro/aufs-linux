@@ -249,13 +249,14 @@ out:
 }
 
 static void au_write_pre_unlock(struct file *file)
+	__releases(&au_ii(file_inode(file))->ii_rwsem)
 {
-	au_rw_write_unlock(AuIiRwsemF(file));
+	ii_write_unlock(file_inode(file));
 }
 
 static void au_write_post(struct file *file, struct file *h_file,
 			  struct au_write_pre *wpre, ssize_t written)
-	__releases(&au_ii(inode)->ii_rwsem)
+	__releases(&au_ii(file_inode(file))->ii_rwsem)
 {
 	struct inode *inode, *h_inode;
 
