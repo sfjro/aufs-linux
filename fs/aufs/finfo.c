@@ -107,8 +107,11 @@ void au_fi_init_once(void *_finfo)
 	au_rw_init(&finfo->fi_rwsem);
 }
 
+/*
+ * the file is not visible to the others yet, so locking the finfo after
+ * publishing it is safe.
+ */
 int au_finfo_init(struct file *file, struct au_fidir *fidir)
-	__context_unsafe(/* locked before published as file->private_data */)
 {
 	int err;
 	struct au_finfo *finfo;
@@ -122,7 +125,6 @@ int au_finfo_init(struct file *file, struct au_fidir *fidir)
 
 	err = 0;
 	au_lcnt_inc(&au_sbi(dentry->d_sb)->si_nfiles);
-	au_rw_write_lock(&finfo->fi_rwsem);
 	finfo->fi_btop = -1;
 	INIT_HLIST_BL_NODE(&finfo->fi_mf);
 	finfo->fi_hdir = fidir;
@@ -130,6 +132,7 @@ int au_finfo_init(struct file *file, struct au_fidir *fidir)
 	/* smp_mb(); */ /* atomic_set */
 
 	file->private_data = finfo;
+	fi_write_lock(file);
 
 out:
 	return err;
