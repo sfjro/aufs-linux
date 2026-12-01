@@ -739,7 +739,7 @@ out:
 
 static int test_children_busy(struct dentry *root, aufs_bindex_t bindex,
 			      const unsigned int verbose)
-	__must_hold(AuDiRwsem(root))
+	__must_hold(AuDiRwsem(root), AuIiRwsemD(root))
 {
 	int err;
 	unsigned int sigen;
@@ -747,12 +747,12 @@ static int test_children_busy(struct dentry *root, aufs_bindex_t bindex,
 	sigen = au_sigen(root->d_sb);
 	DiMustNoWaiters(root);
 	IiMustNoWaiters(d_inode(root));
-	di_write_unlock(root, AuLock_IPOS);
+	di_write_unlock(root, AuLock_IW);
 	err = test_dentry_busy(root, bindex, sigen, verbose);
 	if (!err)
 		err = test_inode_busy(root->d_sb, bindex, sigen, verbose);
 	/* aufs_write_lock() calls ..._child() */
-	di_write_lock_child(root, AuLock_IPOS);
+	di_write_lock_child(root, AuLock_IW);
 
 	return err;
 }
@@ -798,7 +798,7 @@ out:
 
 static int test_file_busy(struct super_block *sb, aufs_bindex_t br_id,
 			  struct file **to_free, int opened)
-	__must_hold(AuDiRwsem(sb->s_root))
+	__must_hold(AuDiRwsem(sb->s_root), AuIiRwsemD(sb->s_root))
 {
 	int err, idx;
 	unsigned long long ull, max;
@@ -815,7 +815,7 @@ static int test_file_busy(struct super_block *sb, aufs_bindex_t br_id,
 	err = 0;
 	idx = 0;
 	root = sb->s_root;
-	di_write_unlock(root, AuLock_IPOS);
+	di_write_unlock(root, AuLock_IW);
 	for (ull = 0; ull < max; ull++) {
 		file = array[ull];
 		if (unlikely(!file))
@@ -834,7 +834,7 @@ static int test_file_busy(struct super_block *sb, aufs_bindex_t br_id,
 		if (unlikely(err))
 			break;
 	}
-	di_write_lock_child(root, AuLock_IPOS);
+	di_write_lock_child(root, AuLock_IW);
 	au_farray_free(array, max);
 	AuDebugOn(idx > opened);
 
@@ -1070,9 +1070,9 @@ int au_br_del(struct super_block *sb, struct au_opt_del *del, int remount)
 		 * now we confirmed the branch is deletable.
 		 * let's free the remaining opened dirs on the branch.
 		 */
-		di_write_unlock(root, AuLock_IPOS);
+		di_write_unlock(root, AuLock_IW);
 		br_del_file(to_free, opened, br_id);
-		di_write_lock_child(root, AuLock_IPOS);
+		di_write_lock_child(root, AuLock_IW);
 	}
 
 	sysaufs_brs_del(sb, bindex);	/* remove successors */
@@ -1343,10 +1343,10 @@ int au_br_mod(struct super_block *sb, struct au_opt_mod *mod, int remount,
 			/* rw --> ro, file might be mmapped */
 			DiMustNoWaiters(root);
 			IiMustNoWaiters(d_inode(root));
-			di_write_unlock(root, AuLock_IPOS);
+			di_write_unlock(root, AuLock_IW);
 			err = au_br_mod_files_ro(sb, bindex);
 			/* aufs_write_lock() calls ..._child() */
-			di_write_lock_child(root, AuLock_IPOS);
+			di_write_lock_child(root, AuLock_IW);
 
 			if (unlikely(err)) {
 				rerr = -ENOMEM;

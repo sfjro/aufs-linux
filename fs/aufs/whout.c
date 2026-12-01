@@ -563,7 +563,7 @@ static void reinit_br_wh(void *arg)
 	if (unlikely(bindex < 0))
 		goto out;
 
-	di_read_lock_parent(a->sb->s_root, AuLock_IR | AuLock_IPOS);
+	di_read_lock_parent(a->sb->s_root, AuLock_IR);
 	dir = d_inode(a->sb->s_root);
 	hdir = au_hi(dir, bindex);
 	h_root = au_h_dptr(a->sb->s_root, bindex);
@@ -591,7 +591,7 @@ static void reinit_br_wh(void *arg)
 		err = au_wh_init(a->br, a->sb);
 	wbr_wh_write_unlock(wbr);
 	au_hn_inode_unlock(hdir);
-	di_read_unlock(a->sb->s_root, AuLock_IR | AuLock_IPOS);
+	di_read_unlock(a->sb->s_root, AuLock_IR);
 	if (!err)
 		au_fhsm_wrote(a->sb, bindex, /*force*/0);
 

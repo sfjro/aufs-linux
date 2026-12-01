@@ -734,13 +734,13 @@ void au_remount_refresh(struct super_block *sb, unsigned int do_idop)
 			sb->__s_d_op, sbi->si_iop_array);
 	}
 
-	di_write_unlock(root, AuLock_IPOS);
+	di_write_unlock(root, AuLock_IW);
 	err = au_refresh_d(sb, do_idop);
 	e = au_refresh_i(sb, do_idop);
 	if (unlikely(e && !err))
 		err = e;
 	/* aufs_write_lock() calls ..._child() */
-	di_write_lock_child(root, AuLock_IPOS);
+	di_write_lock_child(root, AuLock_IW);
 
 	au_cpup_attr_all(inode, /*force*/1);
 
@@ -833,7 +833,7 @@ static void aufs_kill_sb(struct super_block *sb)
 	if (root) {
 		/* aufs_write_lock(root), spelled out for context analysis */
 		si_write_lock(sb, AuLock_FLUSH | AuLock_NOPLMW);
-		di_write_lock_child(root, AuLock_IPOS);
+		di_write_lock_child(root, AuLock_IW);
 		au_kill_sb_fin(sb);
 		if (au_opt_test(sbinfo->si_mntflags, UDBA_HNOTIFY)) {
 			au_opt_set_udba(sbinfo->si_mntflags, UDBA_NONE);
@@ -841,7 +841,7 @@ static void aufs_kill_sb(struct super_block *sb)
 		}
 		au_kill_sb_pclr(sb);
 		au_dr_opt_flush(sb);
-		di_write_unlock(root, AuLock_IPOS);
+		di_write_unlock(root, AuLock_IW);
 		si_write_unlock(sb);
 	} else {
 		/* the mount failed */

@@ -270,7 +270,7 @@ void au_iarray_free(struct inode **a, unsigned long long max);
 
 /* called with the root dinfo write-locked, which it drops temporarily */
 void au_remount_refresh(struct super_block *sb, unsigned int do_idop)
-	__must_hold(AuDiRwsem(sb->s_root));
+	__must_hold(AuDiRwsem(sb->s_root), AuIiRwsemD(sb->s_root));
 extern const struct super_operations aufs_sop;
 /* returns 0 with the dinfo of the new sb->s_root write-locked */
 int au_alloc_root(struct super_block *sb)
@@ -327,8 +327,8 @@ int do_si_write_lock_noplm(struct super_block *sb, int flags)
 })
 
 /*
- * do_aufs_read_*() and aufs_write_*() lock si_rwsem and the dinfo, and
- * do_aufs_read_*_ii() lock the iinfo too.
+ * do_aufs_read_*() lock si_rwsem and the dinfo, and do_aufs_read_*_ii() and
+ * aufs_write_{lock,unlock}() lock the iinfo too.
  */
 void do_aufs_read_lock(struct dentry *dentry, int flags)
 	__acquires_shared(&au_sbi(dentry->d_sb)->si_rwsem)
@@ -369,9 +369,11 @@ void do_aufs_read_unlock_dw_ii(struct dentry *dentry, int flags)
 	__releases_shared(&au_sbi(dentry->d_sb)->si_rwsem)
 	__releases(AuDiRwsem(dentry), AuIiRwsemD(dentry));
 void aufs_write_lock(struct dentry *dentry)
-	__acquires(&au_sbi(dentry->d_sb)->si_rwsem, AuDiRwsem(dentry));
+	__acquires(&au_sbi(dentry->d_sb)->si_rwsem)
+	__acquires(AuDiRwsem(dentry), AuIiRwsemD(dentry));
 void aufs_write_unlock(struct dentry *dentry)
-	__releases(&au_sbi(dentry->d_sb)->si_rwsem, AuDiRwsem(dentry));
+	__releases(&au_sbi(dentry->d_sb)->si_rwsem)
+	__releases(AuDiRwsem(dentry), AuIiRwsemD(dentry));
 int aufs_read_and_write_lock2(struct dentry *d1, struct dentry *d2, int flags)
 	__cond_acquires_shared(0, &au_sbi(d1->d_sb)->si_rwsem)
 	__cond_acquires(0, AuDiRwsem(d1))

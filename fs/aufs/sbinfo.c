@@ -511,12 +511,12 @@ void do_aufs_read_unlock_dw_ii(struct dentry *dentry, int flags)
 void aufs_write_lock(struct dentry *dentry)
 {
 	do_si_write_lock(dentry->d_sb, AuLock_FLUSH | AuLock_NOPLMW);
-	di_write_lock_child(dentry, AuLock_IPOS);
+	di_write_lock_child(dentry, AuLock_IW);
 }
 
 void aufs_write_unlock(struct dentry *dentry)
 {
-	di_write_unlock(dentry, AuLock_IPOS);
+	di_write_unlock(dentry, AuLock_IW);
 	si_write_unlock(dentry->d_sb);
 }
 
