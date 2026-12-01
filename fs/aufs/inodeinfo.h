@@ -12,6 +12,7 @@
 
 #ifdef __KERNEL__
 
+#include <linux/dcache.h>
 #include <linux/fs.h>
 #include <linux/list_bl.h>
 #include "rwsem.h"
@@ -57,6 +58,25 @@ static inline struct au_iinfo *au_ii(struct inode *inode)
 	BUG_ON(is_bad_inode(inode));
 	return &(container_of(inode, struct au_icntnr, vfs_inode)->iinfo);
 }
+
+/*
+ * the iinfo lock.  AuIiRwsemD() is the one of d_inode(@d), and
+ * AuIiRwsemF() is the one of the file, which is the same as the one of the
+ * dentry, since file_inode(file) is d_inode(file->f_path.dentry) for aufs.
+ */
+#define AuIiRwsem(i)	(&au_ii(i)->ii_rwsem)
+
+static inline struct rw_semaphore *au_ii_rwsem_d(struct dentry *d)
+{
+	return AuIiRwsem(d_inode(d));
+}
+#define AuIiRwsemD(d)	au_ii_rwsem_d(d)
+
+static inline struct rw_semaphore *au_ii_rwsem_f(struct file *file)
+{
+	return AuIiRwsem(file_inode(file));
+}
+#define AuIiRwsemF(f)	au_ii_rwsem_f(f)
 
 #endif /* __KERNEL__ */
 #endif /* __AUFS_INODEINFO_H__ */
