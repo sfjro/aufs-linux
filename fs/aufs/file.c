@@ -703,14 +703,15 @@ out:
 
 /*
  * common function to regular file and dir.
- * returns 0 with finfo and dinfo write-locked, or an error with nothing
- * locked.
+ * returns 0 with finfo, dinfo and iinfo write-locked, or an error with
+ * nothing locked.
  */
 static int au_do_reval_and_lock_fdi(struct file *file,
 				    int (*reopen)(struct file *file),
 				    unsigned int fi_lsc)
 	__cond_acquires(0, &au_fi(file)->fi_rwsem)
 	__cond_acquires(0, AuDiRwsem(file->f_path.dentry))
+	__cond_acquires(0, AuIiRwsemD(file->f_path.dentry))
 {
 	int err;
 	unsigned int sigen, figen;
@@ -726,9 +727,9 @@ static int au_do_reval_and_lock_fdi(struct file *file,
 	fi_write_lock_nested(file, fi_lsc);
 	figen = au_figen(file);
 	if (!fi_lsc)
-		di_write_lock_child(dentry, AuLock_IPOS);
+		di_write_lock_child(dentry, AuLock_IW);
 	else
-		di_write_lock_child2(dentry, AuLock_IPOS);
+		di_write_lock_child2(dentry, AuLock_IW);
 	btop = au_dbtop(dentry);
 	pseudo_link = (btop != au_ibtop(inode));
 	if (sigen == figen && !pseudo_link && au_fbtop(file) == btop)
@@ -743,7 +744,7 @@ static int au_do_reval_and_lock_fdi(struct file *file,
 	if (!err)
 		err = refresh_file(file, reopen);
 	if (unlikely(err)) {
-		di_write_unlock(dentry, AuLock_IPOS);
+		di_write_unlock(dentry, AuLock_IW);
 		fi_write_unlock(file);
 	}
 
@@ -766,7 +767,7 @@ int au_reval_and_read_lock_fdi(struct file *file,
 
 	err = au_do_reval_and_lock_fdi(file, reopen, fi_lsc);
 	if (!err) {
-		di_downgrade_lock(file->f_path.dentry, AuLock_IR | AuLock_IPOS);
+		di_downgrade_lock(file->f_path.dentry, AuLock_IR);
 		fi_downgrade_lock(file);
 	}
 

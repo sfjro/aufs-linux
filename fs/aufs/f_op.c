@@ -155,7 +155,7 @@ static int au_read_pre_keep_fi(struct file *file, unsigned int lsc,
 
 	err = au_reval_and_lock_fdi(file, au_reopen_nondir, /*wlock*/0, lsc);
 	if (!err) {
-		di_read_unlock(file->f_path.dentry, AuLock_IR | AuLock_IPOS);
+		di_read_unlock(file->f_path.dentry, AuLock_IR);
 		*h_file = au_hf_top(file);
 		get_file(*h_file);
 	}
@@ -206,7 +206,7 @@ struct au_write_pre {
 static int au_write_pre(struct file *file, int do_ready,
 			struct au_write_pre *wpre, struct file **h_file)
 	__cond_acquires(0, AuIiRwsem(file_inode(file)))
-	__context_unsafe(/* iinfo is locked by di_write_lock() inside */)
+	__context_unsafe(/* locked as d_inode(file->f_path.dentry) */)
 {
 	struct dentry *dentry;
 	int err;
@@ -224,12 +224,13 @@ static int au_write_pre(struct file *file, int do_ready,
 	if (do_ready) {
 		err = au_ready_to_write(file, -1, &pin);
 		if (unlikely(err)) {
-			di_write_unlock(dentry, AuLock_IPOS);
+			di_write_unlock(dentry, AuLock_IW);
 			goto out_fi;
 		}
 	}
 
-	di_downgrade_lock(dentry, /*flags*/0);
+	/* keep the iinfo write-locked */
+	di_downgrade_lock(dentry, AuLock_IW);
 	if (wpre)
 		wpre->btop = au_fbtop(file);
 	*h_file = au_hf_top(file);

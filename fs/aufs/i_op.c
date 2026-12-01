@@ -1095,7 +1095,7 @@ static int aufs_setattr(const struct mnt_idmap *idmap, struct dentry *dentry,
 		ia->ia_file = au_hf_top(file);
 		a->udba = AuOpt_UDBA_NONE;
 		err = au_do_setattr(dentry, ia, a);
-		di_write_unlock(file->f_path.dentry, AuLock_IPOS);
+		di_write_unlock(file->f_path.dentry, AuLock_IW);
 		fi_write_unlock(file);
 		ia->ia_file = file;
 		ia->ia_valid |= ATTR_FILE;
