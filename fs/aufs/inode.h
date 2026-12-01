@@ -182,11 +182,15 @@ struct au_icpup_args {
 int au_pin_and_icpup(struct dentry *dentry, struct iattr *ia,
 		     struct au_icpup_args *a);
 
-/* returns 0 with the dinfo read-locked, or an error with nothing locked */
+/*
+ * returns 0 with the dinfo and iinfo read-locked, or an error with nothing
+ * locked
+ */
 int au_h_path_getattr(struct dentry *dentry, struct inode *inode, int force,
 		      struct path *h_path)
-	__cond_acquires_shared(0, AuDiRwsem(dentry));
-/* the caller already holds the dinfo lock */
+	__cond_acquires_shared(0, AuDiRwsem(dentry))
+	__cond_acquires_shared(0, AuIiRwsemD(dentry));
+/* the caller already holds the dinfo and iinfo locks */
 int au_h_path_getattr_locked(struct dentry *dentry, struct inode *inode,
 			     int force, struct path *h_path);
 

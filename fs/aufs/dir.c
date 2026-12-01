@@ -106,7 +106,7 @@ static void au_do_dir_ts(void *arg)
 	if (d_really_is_negative(a->dentry))
 		goto out;
 	/* no dir->i_mutex lock */
-	aufs_read_lock(a->dentry, AuLock_DW | AuLock_IPOS); /* noflush */
+	aufs_read_lock(a->dentry, AuLock_DW | AuLock_IW); /* noflush */
 
 	dir = d_inode(a->dentry);
 	btop = au_ibtop(dir);
@@ -143,7 +143,7 @@ static void au_do_dir_ts(void *arg)
 	au_cpup_attr_timesizes(dir);
 
 out_unlock:
-	aufs_read_unlock(a->dentry, AuLock_DW | AuLock_IPOS);
+	aufs_read_unlock(a->dentry, AuLock_DW | AuLock_IW);
 out:
 	dput(a->dentry);
 	au_nwt_done(&au_sbi(sb)->si_nowait);

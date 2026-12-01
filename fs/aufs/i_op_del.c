@@ -316,7 +316,7 @@ int aufs_unlink(struct inode *dir, struct dentry *dentry)
 	if (unlikely(!a))
 		goto out;
 
-	err = aufs_read_lock(dentry, AuLock_DW | AuLock_GEN | AuLock_IPOS);
+	err = aufs_read_lock(dentry, AuLock_DW | AuLock_IW | AuLock_GEN);
 	if (unlikely(err))
 		goto out_free;
 	err = au_d_hashed_positive(dentry);
@@ -385,7 +385,7 @@ out_unpin:
 out_parent:
 	di_write_unlock(parent, AuLock_IW);
 out_unlock:
-	aufs_read_unlock(dentry, AuLock_DW | AuLock_IPOS);
+	aufs_read_unlock(dentry, AuLock_DW | AuLock_IW);
 out_free:
 	au_kfree_rcu(a);
 out:
@@ -413,7 +413,7 @@ int aufs_rmdir(struct inode *dir, struct dentry *dentry)
 		goto out;
 
 	err = aufs_read_lock(dentry, AuLock_DW | AuLock_FLUSH | AuLock_GEN
-			     | AuLock_IPOS);
+			     | AuLock_IW);
 	if (unlikely(err))
 		goto out_free;
 	err = au_alive_dir(dentry);
@@ -496,7 +496,7 @@ out_parent:
 	if (args)
 		au_whtmp_rmdir_free(args);
 out_unlock:
-	aufs_read_unlock(dentry, AuLock_DW | AuLock_IPOS);
+	aufs_read_unlock(dentry, AuLock_DW | AuLock_IW);
 out_free:
 	au_kfree_rcu(a);
 out:

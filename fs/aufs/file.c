@@ -217,23 +217,23 @@ int au_do_open(struct file *file, struct au_do_open_args *args)
 
 	dentry = file->f_path.dentry;
 	AuDebugOn(IS_ERR_OR_NULL(dentry));
-	di_write_lock_child(dentry, AuLock_IPOS);
+	di_write_lock_child(dentry, AuLock_IW);
 	err = au_cmoo(dentry);
 	if (!err) {
 		if (!aopen) {
 			err = args->open(file, vfsub_file_flags(file),
 					 au_di(dentry)->di_htmpfile);
-			di_write_unlock(dentry, AuLock_IPOS);
+			di_write_unlock(dentry, AuLock_IW);
 		} else {
-			di_downgrade_lock(dentry, AuLock_IR | AuLock_IPOS);
+			di_downgrade_lock(dentry, AuLock_IR);
 			lockdep_off();
 			err = args->open(file, vfsub_file_flags(file),
 					 args->h_file);
 			lockdep_on();
-			di_read_unlock(dentry, AuLock_IR | AuLock_IPOS);
+			di_read_unlock(dentry, AuLock_IR);
 		}
 	} else
-		di_write_unlock(dentry, AuLock_IPOS);
+		di_write_unlock(dentry, AuLock_IW);
 
 	finfo = au_fi(file);
 	if (!err) {
