@@ -1412,13 +1412,17 @@ int au_cpup_dirs(struct dentry *dentry, aufs_bindex_t bdst)
 	return au_cp_dirs(dentry, bdst, au_cpup_dir, NULL);
 }
 
-int au_test_and_cpup_dirs(struct dentry *dentry, aufs_bindex_t bdst)
+/*
+ * called with the dinfo of @parent, the parent of @dentry, read-locked,
+ * which may be upgraded to write temporarily.
+ */
+int au_test_and_cpup_dirs(struct dentry *dentry, struct dentry *parent,
+			  aufs_bindex_t bdst)
 {
 	int err;
-	struct dentry *parent;
 	struct inode *dir;
 
-	parent = dget_parent(dentry);
+	AuDebugOn(dentry->d_parent != parent);
 	dir = d_inode(parent);
 	err = 0;
 	if (au_h_iptr(dir, bdst))
@@ -1432,6 +1436,5 @@ int au_test_and_cpup_dirs(struct dentry *dentry, aufs_bindex_t bdst)
 	di_downgrade_lock(parent, AuLock_IR);
 
 out:
-	dput(parent);
 	return err;
 }
