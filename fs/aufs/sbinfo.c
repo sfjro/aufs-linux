@@ -42,9 +42,11 @@ void au_si_free(struct kobject *kobj)
 	au_kfree_rcu(sbinfo);
 }
 
-/* returns the new sbinfo write-locked */
+/*
+ * returns the new sbinfo unlocked.  si_rwsem is write-locked while
+ * initializing, since the sbinfo is visible through sysfs already.
+ */
 struct au_sbinfo *au_si_alloc(struct super_block *sb)
-	__context_unsafe(/* the new sbinfo is returned locked */)
 {
 	struct au_sbinfo *sbinfo;
 	int err, i;
@@ -70,7 +72,8 @@ struct au_sbinfo *au_si_alloc(struct super_block *sb)
 		goto out_br;
 
 	au_nwt_init(&sbinfo->si_nowait);
-	au_rw_init_wlock(&sbinfo->si_rwsem);
+	au_rw_init(&sbinfo->si_rwsem);
+	au_rw_write_lock(&sbinfo->si_rwsem);
 
 	au_lcnt_init(&sbinfo->si_ninodes, /*release*/NULL);
 	au_lcnt_init(&sbinfo->si_nfiles, /*release*/NULL);
@@ -116,6 +119,7 @@ struct au_sbinfo *au_si_alloc(struct super_block *sb)
 		sb->s_fs_info = sbinfo;
 		si_pid_set(sb);
 	}
+	au_rw_write_unlock(&sbinfo->si_rwsem);
 	return sbinfo; /* success */
 
 out_br:

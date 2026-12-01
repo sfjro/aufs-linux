@@ -1218,8 +1218,6 @@ int aufs_fsctx_init(struct fs_context *fc)
 		err = PTR_ERR(a->sbinfo);
 		if (IS_ERR(a->sbinfo))
 			goto out_opt;
-		/* locked by au_si_alloc(), not published yet */
-		context_unsafe(au_rw_write_unlock(&a->sbinfo->si_rwsem));
 	}
 
 	err = 0;
