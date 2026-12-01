@@ -70,8 +70,10 @@ int au_cp_dirs(struct dentry *dentry, aufs_bindex_t bdst,
 			 struct dentry *h_parent, void *arg),
 	       void *arg);
 int au_cpup_dirs(struct dentry *dentry, aufs_bindex_t bdst);
+/* called with the parent read-locked, which may be upgraded temporarily */
 int au_test_and_cpup_dirs(struct dentry *dentry, struct dentry *parent,
-			  aufs_bindex_t bdst);
+			  aufs_bindex_t bdst)
+	__must_hold_shared(AuDiRwsem(parent), AuIiRwsemD(parent));
 
 /* ---------------------------------------------------------------------- */
 
