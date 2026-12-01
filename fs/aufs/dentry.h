@@ -120,6 +120,13 @@ void do_di_ii_write_lock(struct dentry *d, unsigned int lsc)
 	__acquires(AuDiRwsem(d), AuIiRwsemD(d));
 void do_di_ii_write_unlock(struct dentry *d)
 	__releases(AuDiRwsem(d), AuIiRwsemD(d));
+/* parents, always positive */
+void di_write_lock2_parent(struct dentry *d1, struct dentry *d2, int isdir)
+	__acquires(AuDiRwsem(d1), AuIiRwsemD(d1))
+	__acquires(AuDiRwsem(d2), AuIiRwsemD(d2));
+void di_write_unlock2_parent(struct dentry *d1, struct dentry *d2)
+	__releases(AuDiRwsem(d1), AuIiRwsemD(d1))
+	__releases(AuDiRwsem(d2), AuIiRwsemD(d2));
 
 /*
  * transitional, for AuLock_IPOS: the iinfo is locked only for a positive
@@ -137,8 +144,6 @@ void di_write_unlock_do_ipos(struct dentry *d)
 	__releases(AuDiRwsem(d));
 
 void di_write_lock2_child(struct dentry *d1, struct dentry *d2, int isdir)
-	__acquires(AuDiRwsem(d1), AuDiRwsem(d2));
-void di_write_lock2_parent(struct dentry *d1, struct dentry *d2, int isdir)
 	__acquires(AuDiRwsem(d1), AuDiRwsem(d2));
 void di_write_unlock2(struct dentry *d1, struct dentry *d2)
 	__releases(AuDiRwsem(d1), AuDiRwsem(d2));

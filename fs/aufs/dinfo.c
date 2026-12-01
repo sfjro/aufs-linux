@@ -383,12 +383,18 @@ void di_write_lock2_parent(struct dentry *d1, struct dentry *d2, int isdir)
 
 	if ((isdir && au_test_subdir(d1, d2))
 	    || d1 < d2) {
-		di_write_lock_parent(d1, AuLock_IPOS);
-		di_write_lock_parent2(d2, AuLock_IPOS);
+		di_write_lock_parent(d1, AuLock_IW);
+		di_write_lock_parent2(d2, AuLock_IW);
 	} else {
-		di_write_lock_parent(d2, AuLock_IPOS);
-		di_write_lock_parent2(d1, AuLock_IPOS);
+		di_write_lock_parent(d2, AuLock_IW);
+		di_write_lock_parent2(d1, AuLock_IW);
 	}
+}
+
+void di_write_unlock2_parent(struct dentry *d1, struct dentry *d2)
+{
+	di_write_unlock(d1, AuLock_IW);
+	di_write_unlock(d2, AuLock_IW);
 }
 
 void di_write_unlock2(struct dentry *d1, struct dentry *d2)

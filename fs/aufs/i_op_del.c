@@ -332,7 +332,7 @@ int aufs_unlink(struct inode *dir, struct dentry *dentry)
 	bwh = au_dbwh(dentry);
 	bindex = -1;
 	parent = dentry->d_parent; /* dir inode is locked */
-	di_write_lock_parent(parent, AuLock_IPOS);
+	di_write_lock_parent(parent, AuLock_IW);
 	wh_dentry = lock_hdir_create_wh(dentry, /*isdir*/0, &bindex, &a->dt,
 					&a->pin);
 	err = PTR_ERR(wh_dentry);
@@ -383,7 +383,7 @@ out_unpin:
 	dput(wh_dentry);
 	dput(a->h_path.dentry);
 out_parent:
-	di_write_unlock(parent, AuLock_IPOS);
+	di_write_unlock(parent, AuLock_IW);
 out_unlock:
 	aufs_read_unlock(dentry, AuLock_DW | AuLock_IPOS);
 out_free:
@@ -431,7 +431,7 @@ int aufs_rmdir(struct inode *dir, struct dentry *dentry)
 		goto out_unlock;
 
 	parent = dentry->d_parent; /* dir inode is locked */
-	di_write_lock_parent(parent, AuLock_IPOS);
+	di_write_lock_parent(parent, AuLock_IW);
 	err = au_test_empty(dentry, &args->whlist);
 	if (unlikely(err))
 		goto out_parent;
@@ -492,7 +492,7 @@ out_unpin:
 	dput(wh_dentry);
 	dput(h_dentry);
 out_parent:
-	di_write_unlock(parent, AuLock_IPOS);
+	di_write_unlock(parent, AuLock_IW);
 	if (args)
 		au_whtmp_rmdir_free(args);
 out_unlock:

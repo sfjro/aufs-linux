@@ -557,11 +557,11 @@ static int au_do_refresh(struct dentry *dentry, unsigned int dir_flags,
 	int err;
 
 	di_write_lock_child(dentry, AuLock_IPOS);
-	di_read_lock_parent(parent, AuLock_IR | AuLock_IPOS);
+	di_read_lock_parent(parent, AuLock_IR);
 	err = au_refresh_dentry(dentry, parent);
 	if (!err && dir_flags)
 		au_hn_reset(d_inode(dentry), dir_flags);
-	di_read_unlock(parent, AuLock_IR | AuLock_IPOS);
+	di_read_unlock(parent, AuLock_IR);
 	di_write_unlock(dentry, AuLock_IPOS);
 
 	return err;

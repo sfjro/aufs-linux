@@ -653,7 +653,7 @@ int au_mvdown(struct dentry *dentry, struct aufs_mvdown __user *uarg)
 	aufs_read_lock(dentry, AuLock_DW | AuLock_FLUSH | AuLock_NOPLMW
 		       | AuLock_IPOS);
 
-	di_write_lock_parent(args->parent, AuLock_IPOS);
+	di_write_lock_parent(args->parent, AuLock_IW);
 	err = au_mvd_args(dmsg, args);
 	if (unlikely(err))
 		goto out_parent;
@@ -669,7 +669,7 @@ int au_mvdown(struct dentry *dentry, struct aufs_mvdown __user *uarg)
 	/* au_digen_dec(dentry); */
 
 out_parent:
-	di_write_unlock(args->parent, AuLock_IPOS);
+	di_write_unlock(args->parent, AuLock_IW);
 	aufs_read_unlock(dentry, AuLock_DW | AuLock_IPOS);
 	inode_unlock(inode);
 out_dir:
