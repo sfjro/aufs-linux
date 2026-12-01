@@ -379,19 +379,23 @@ void aufs_read_and_write_unlock2_link(struct dentry *dentry,
 	__releases_shared(&au_sbi(dentry->d_sb)->si_rwsem)
 	__releases(AuDiRwsem(dentry))
 	__releases(AuDiRwsem(src_dentry), AuIiRwsemD(src_dentry));
+int aufs_read_and_write_lock2_rename(struct dentry *dst, struct dentry *src,
+				     int flags)
+	__cond_acquires_shared(0, &au_sbi(dst->d_sb)->si_rwsem)
+	__cond_acquires(0, AuDiRwsem(dst))
+	__cond_acquires(0, AuDiRwsem(src))
+	__cond_acquires(0, AuIiRwsemD(src));
+void aufs_read_and_write_unlock2_rename(struct dentry *dst,
+					struct dentry *src)
+	__releases_shared(&au_sbi(dst->d_sb)->si_rwsem)
+	__releases(AuDiRwsem(dst))
+	__releases(AuDiRwsem(src), AuIiRwsemD(src));
 void aufs_write_lock(struct dentry *dentry)
 	__acquires(&au_sbi(dentry->d_sb)->si_rwsem)
 	__acquires(AuDiRwsem(dentry), AuIiRwsemD(dentry));
 void aufs_write_unlock(struct dentry *dentry)
 	__releases(&au_sbi(dentry->d_sb)->si_rwsem)
 	__releases(AuDiRwsem(dentry), AuIiRwsemD(dentry));
-int aufs_read_and_write_lock2(struct dentry *d1, struct dentry *d2, int flags)
-	__cond_acquires_shared(0, &au_sbi(d1->d_sb)->si_rwsem)
-	__cond_acquires(0, AuDiRwsem(d1))
-	__cond_acquires(0, AuDiRwsem(d2));
-void aufs_read_and_write_unlock2(struct dentry *d1, struct dentry *d2)
-	__releases_shared(&au_sbi(d1->d_sb)->si_rwsem)
-	__releases(AuDiRwsem(d1), AuDiRwsem(d2));
 
 /*
  * Entry points of aufs_read_{lock,unlock}().  @flags must be a constant,

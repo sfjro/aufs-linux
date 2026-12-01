@@ -130,6 +130,18 @@ void di_write_unlock2_child_link(struct dentry *dentry,
 	__releases(AuDiRwsem(dentry))
 	__releases(AuDiRwsem(src_dentry), AuIiRwsemD(src_dentry));
 
+/*
+ * rename(2), the dst dentry whose iinfo is locked only when positive (not
+ * described), and the positive src dentry
+ */
+void di_write_lock2_child_rename(struct dentry *dst, struct dentry *src,
+				 int isdir)
+	__acquires(AuDiRwsem(dst))
+	__acquires(AuDiRwsem(src), AuIiRwsemD(src));
+void di_write_unlock2_child_rename(struct dentry *dst, struct dentry *src)
+	__releases(AuDiRwsem(dst))
+	__releases(AuDiRwsem(src), AuIiRwsemD(src));
+
 /* parents, always positive */
 void di_write_lock2_parent(struct dentry *d1, struct dentry *d2, int isdir)
 	__acquires(AuDiRwsem(d1), AuIiRwsemD(d1))
@@ -152,11 +164,6 @@ void di_write_lock_do_ipos(struct dentry *d, unsigned int lsc)
 	__acquires(AuDiRwsem(d));
 void di_write_unlock_do_ipos(struct dentry *d)
 	__releases(AuDiRwsem(d));
-
-void di_write_lock2_child(struct dentry *d1, struct dentry *d2, int isdir)
-	__acquires(AuDiRwsem(d1), AuDiRwsem(d2));
-void di_write_unlock2(struct dentry *d1, struct dentry *d2)
-	__releases(AuDiRwsem(d1), AuDiRwsem(d2));
 
 struct dentry *au_h_dptr(struct dentry *dentry, aufs_bindex_t bindex);
 struct dentry *au_h_d_alias(struct dentry *dentry, aufs_bindex_t bindex);

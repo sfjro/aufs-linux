@@ -637,9 +637,10 @@ out:
  * - inode if exists
  * (aufs)
  * - lock all
- *   + src_dentry and dentry by aufs_read_and_write_lock2() which calls,
+ *   + src_dentry and dentry by aufs_read_and_write_lock2_rename() which
+ *     calls,
  *     + si_read_lock
- *     + di_write_lock2_child()
+ *     + di_write_lock2_child_rename()
  *       + di_write_lock_child()
  *	   + ii_write_lock_child()
  *       + di_write_lock_child2()
@@ -1041,8 +1042,8 @@ int aufs_rename(const struct mnt_idmap *idmap,
 			goto out_free;
 		lock_flags |= AuLock_DIRS;
 	}
-	err = aufs_read_and_write_lock2(a->dst_dentry, a->src_dentry,
-					lock_flags);
+	err = aufs_read_and_write_lock2_rename(a->dst_dentry, a->src_dentry,
+					       lock_flags);
 	if (unlikely(err))
 		goto out_free;
 
@@ -1243,7 +1244,7 @@ out_parent:
 	}
 	au_ren_unlock_parents(a);
 out_unlock:
-	aufs_read_and_write_unlock2(a->dst_dentry, a->src_dentry);
+	aufs_read_and_write_unlock2_rename(a->dst_dentry, a->src_dentry);
 out_free:
 	iput(a->dst_inode);
 	if (a->thargs)

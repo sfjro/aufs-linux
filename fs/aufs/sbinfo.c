@@ -520,7 +520,7 @@ void aufs_write_unlock(struct dentry *dentry)
 	si_write_unlock(dentry->d_sb);
 }
 
-/* AuLock_GEN part of aufs_read_and_write_lock2*(), with locks held */
+/* AuLock_GEN part of aufs_read_and_write_lock2_*(), with locks held */
 static int aufs_lock2_test_gen(struct dentry *d1, struct dentry *d2, int flags)
 {
 	int err;
@@ -540,27 +540,33 @@ static int aufs_lock2_test_gen(struct dentry *d1, struct dentry *d2, int flags)
 	return err;
 }
 
-int aufs_read_and_write_lock2(struct dentry *d1, struct dentry *d2, int flags)
+/*
+ * for rename(2), the dst dentry whose iinfo is locked only when positive (not
+ * described for context analysis), and the positive src dentry.
+ */
+int aufs_read_and_write_lock2_rename(struct dentry *dst, struct dentry *src,
+				     int flags)
 {
 	int err;
 
-	err = aufs_si_read_lock_noplm(d1->d_sb, flags);
+	err = aufs_si_read_lock_noplm(dst->d_sb, flags);
 	if (unlikely(err))
 		goto out;
 
-	di_write_lock2_child(d1, d2, au_ftest_lock(flags, DIRS));
-	err = aufs_lock2_test_gen(d1, d2, flags);
+	di_write_lock2_child_rename(dst, src, au_ftest_lock(flags, DIRS));
+	err = aufs_lock2_test_gen(dst, src, flags);
 	if (unlikely(err))
-		aufs_read_and_write_unlock2(d1, d2);
+		aufs_read_and_write_unlock2_rename(dst, src);
 
 out:
 	return err;
 }
 
-void aufs_read_and_write_unlock2(struct dentry *d1, struct dentry *d2)
+void aufs_read_and_write_unlock2_rename(struct dentry *dst,
+					struct dentry *src)
 {
-	di_write_unlock2(d1, d2);
-	si_read_unlock(d1->d_sb);
+	di_write_unlock2_child_rename(dst, src);
+	si_read_unlock(dst->d_sb);
 }
 
 /*

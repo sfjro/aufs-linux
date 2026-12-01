@@ -359,20 +359,50 @@ void di_write_unlock_do_ipos(struct dentry *d)
 	au_rw_write_unlock(AuDiRwsem(d));
 }
 
-void di_write_lock2_child(struct dentry *d1, struct dentry *d2, int isdir)
+/*
+ * the dst dentry of rename(2) may be negative, and its iinfo is locked only
+ * when positive, which is not described for context analysis.  The dst
+ * stays positive/negative since the VFS locks both parent dirs.
+ */
+static void di_write_lock_ren_dst(struct dentry *dst, unsigned int lsc)
+	__acquires(AuDiRwsem(dst))
 {
-	AuDebugOn(d1 == d2
-		  || d_inode(d1) == d_inode(d2)
-		  || d1->d_sb != d2->d_sb);
+	do_di_write_lock(dst, lsc);
+	if (d_really_is_positive(dst))
+		ii_write_lock_lsc_ipos(d_inode(dst), lsc);
+}
 
-	if ((isdir && au_test_subdir(d1, d2))
-	    || d1 < d2) {
-		di_write_lock_child(d1, AuLock_IPOS);
-		di_write_lock_child2(d2, AuLock_IPOS);
-	} else {
-		di_write_lock_child(d2, AuLock_IPOS);
-		di_write_lock_child2(d1, AuLock_IPOS);
+static void ii_write_unlock_ren_dst(struct dentry *dst)
+	__context_unsafe(/* the iinfo is locked when positive */)
+{
+	if (d_really_is_positive(dst)) {
+		au_dbg_verify_dinode(dst);
+		ii_write_unlock(d_inode(dst));
 	}
+}
+
+void di_write_lock2_child_rename(struct dentry *dst, struct dentry *src,
+				 int isdir)
+{
+	AuDebugOn(dst == src
+		  || d_inode(dst) == d_inode(src)
+		  || dst->d_sb != src->d_sb);
+
+	if ((isdir && au_test_subdir(dst, src))
+	    || dst < src) {
+		di_write_lock_ren_dst(dst, AuLsc_DI_CHILD);
+		di_write_lock_child2(src, AuLock_IW);
+	} else {
+		di_write_lock_child(src, AuLock_IW);
+		di_write_lock_ren_dst(dst, AuLsc_DI_CHILD2);
+	}
+}
+
+void di_write_unlock2_child_rename(struct dentry *dst, struct dentry *src)
+{
+	ii_write_unlock_ren_dst(dst);
+	di_write_unlock(dst, /*flags*/0);
+	di_write_unlock(src, AuLock_IW);
 }
 
 void di_write_lock2_child_link(struct dentry *dentry, struct dentry *src_dentry)
@@ -417,15 +447,6 @@ void di_write_unlock2_parent(struct dentry *d1, struct dentry *d2)
 {
 	di_write_unlock(d1, AuLock_IW);
 	di_write_unlock(d2, AuLock_IW);
-}
-
-void di_write_unlock2(struct dentry *d1, struct dentry *d2)
-{
-	di_write_unlock(d1, AuLock_IPOS);
-	if (d_inode(d1) == d_inode(d2))
-		au_rw_write_unlock(AuDiRwsem(d2));
-	else
-		di_write_unlock(d2, AuLock_IPOS);
 }
 
 /* ---------------------------------------------------------------------- */
