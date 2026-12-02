@@ -78,22 +78,27 @@ struct au_pin;
 int au_ready_to_write(struct file *file, loff_t len, struct au_pin *pin);
 struct au_finfo;
 static inline struct au_finfo *au_fi(struct file *file);
-/* return 0 with finfo and dinfo locked, or an error with nothing locked */
+/*
+ * return 0 with finfo, dinfo and iinfo locked, or an error with nothing
+ * locked
+ */
 int au_reval_and_read_lock_fdi(struct file *file,
 			       int (*reopen)(struct file *file),
 			       unsigned int fi_lsc)
 	__cond_acquires_shared(0, &au_fi(file)->fi_rwsem)
-	__cond_acquires_shared(0, &au_di(file->f_path.dentry)->di_rwsem);
+	__cond_acquires_shared(0, AuDiRwsem(file->f_path.dentry))
+	__cond_acquires_shared(0, AuIiRwsemF(file));
 int au_reval_and_write_lock_fdi(struct file *file,
 				int (*reopen)(struct file *file),
 				unsigned int fi_lsc)
 	__cond_acquires(0, &au_fi(file)->fi_rwsem)
-	__cond_acquires(0, &au_di(file->f_path.dentry)->di_rwsem);
+	__cond_acquires(0, AuDiRwsem(file->f_path.dentry))
+	__cond_acquires(0, AuIiRwsemF(file));
 
 /*
  * Entry point.  @wlock must be a constant, which selects the function at
- * compile time.  Returns 0 with the finfo and dinfo locked, or an error
- * with nothing held.
+ * compile time.  Returns 0 with the finfo, dinfo and iinfo locked, or an
+ * error with nothing held.
  */
 #define au_reval_and_lock_fdi(__file, __reopen, __wlock, __lsc) ({	\
 	struct file *_file = (__file);					\

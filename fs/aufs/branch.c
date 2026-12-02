@@ -613,6 +613,96 @@ static int au_test_dbusy(struct dentry *dentry, aufs_bindex_t btop,
 	return au_test_ibusy(d_inode(dentry), btop, bbot);
 }
 
+/* called with the dinfo of @d read-locked */
+static int test_dentry_busy_locked(struct dentry *d, aufs_bindex_t bindex,
+				   const unsigned int verbose)
+	__must_hold_shared(AuDiRwsem(d))
+{
+	int err;
+	aufs_bindex_t btop, bbot;
+
+	err = 0;
+	/* AuDbgDentry(d); */
+	btop = au_dbtop(d);
+	bbot = au_dbbot(d);
+	if (btop <= bindex
+	    && bindex <= bbot
+	    && au_h_dptr(d, bindex)
+	    && au_test_dbusy(d, btop, bbot)) {
+		err = -EBUSY;
+		AuVerbose(verbose, "busy %pd\n", d);
+		AuDbgDentry(d);
+	}
+
+	return err;
+}
+
+/*
+ * test a positive dentry, and a negative one below.  si_rwsem is
+ * write-locked by the caller, so that the dentry stays positive/negative.
+ */
+static int test_dentry_busy_pos(struct dentry *d, aufs_bindex_t bindex,
+				unsigned int sigen, const unsigned int verbose)
+{
+	int err;
+
+	if (!au_digen_test(d, sigen)) {
+		di_read_lock_child(d, AuLock_IR);
+		if (unlikely(au_dbrange_test(d))) {
+			di_read_unlock(d, AuLock_IR);
+			return 0;
+		}
+	} else {
+		di_write_lock_child(d, AuLock_IW);
+		if (unlikely(au_dbrange_test(d))) {
+			di_write_unlock(d, AuLock_IW);
+			return 0;
+		}
+		err = au_reval_dpath(d, sigen);
+		if (unlikely(err)) {
+			di_write_unlock(d, AuLock_IW);
+			return err;
+		}
+		di_downgrade_lock(d, AuLock_IR);
+	}
+
+	err = test_dentry_busy_locked(d, bindex, verbose);
+	di_read_unlock(d, AuLock_IR);
+
+	return err;
+}
+
+static int test_dentry_busy_neg(struct dentry *d, aufs_bindex_t bindex,
+				unsigned int sigen, const unsigned int verbose)
+{
+	int err;
+
+	if (!au_digen_test(d, sigen)) {
+		di_read_lock_child(d, /*flags*/0);
+		if (unlikely(au_dbrange_test(d))) {
+			di_read_unlock(d, /*flags*/0);
+			return 0;
+		}
+	} else {
+		di_write_lock_child(d, /*flags*/0);
+		if (unlikely(au_dbrange_test(d))) {
+			di_write_unlock(d, /*flags*/0);
+			return 0;
+		}
+		err = au_reval_dpath(d, sigen);
+		if (unlikely(err)) {
+			di_write_unlock(d, /*flags*/0);
+			return err;
+		}
+		di_downgrade_lock(d, /*flags*/0);
+	}
+
+	err = test_dentry_busy_locked(d, bindex, verbose);
+	di_read_unlock(d, /*flags*/0);
+
+	return err;
+}
+
 /*
  * test if the branch is deletable or not.
  */
@@ -620,7 +710,6 @@ static int test_dentry_busy(struct dentry *root, aufs_bindex_t bindex,
 			    unsigned int sigen, const unsigned int verbose)
 {
 	int err, i, j, ndentry;
-	aufs_bindex_t btop, bbot;
 	struct au_dcsub_pages dpages;
 	struct au_dpage *dpage;
 	struct dentry *d;
@@ -638,39 +727,12 @@ static int test_dentry_busy(struct dentry *root, aufs_bindex_t bindex,
 		for (j = 0; !err && j < ndentry; j++) {
 			d = dpage->dentries[j];
 			AuDebugOn(au_dcount(d) <= 0);
-			if (!au_digen_test(d, sigen)) {
-				di_read_lock_child(d, AuLock_IR);
-				if (unlikely(au_dbrange_test(d))) {
-					di_read_unlock(d, AuLock_IR);
-					continue;
-				}
-			} else {
-				di_write_lock_child(d);
-				if (unlikely(au_dbrange_test(d))) {
-					di_write_unlock(d);
-					continue;
-				}
-				err = au_reval_dpath(d, sigen);
-				if (!err)
-					di_downgrade_lock(d, AuLock_IR);
-				else {
-					di_write_unlock(d);
-					break;
-				}
-			}
-
-			/* AuDbgDentry(d); */
-			btop = au_dbtop(d);
-			bbot = au_dbbot(d);
-			if (btop <= bindex
-			    && bindex <= bbot
-			    && au_h_dptr(d, bindex)
-			    && au_test_dbusy(d, btop, bbot)) {
-				err = -EBUSY;
-				AuVerbose(verbose, "busy %pd\n", d);
-				AuDbgDentry(d);
-			}
-			di_read_unlock(d, AuLock_IR);
+			if (d_really_is_positive(d))
+				err = test_dentry_busy_pos(d, bindex, sigen,
+							   verbose);
+			else
+				err = test_dentry_busy_neg(d, bindex, sigen,
+							   verbose);
 		}
 	}
 
@@ -737,7 +799,7 @@ out:
 
 static int test_children_busy(struct dentry *root, aufs_bindex_t bindex,
 			      const unsigned int verbose)
-	__must_hold(&au_di(root)->di_rwsem)
+	__must_hold(AuDiRwsem(root), AuIiRwsemD(root))
 {
 	int err;
 	unsigned int sigen;
@@ -745,11 +807,12 @@ static int test_children_busy(struct dentry *root, aufs_bindex_t bindex,
 	sigen = au_sigen(root->d_sb);
 	DiMustNoWaiters(root);
 	IiMustNoWaiters(d_inode(root));
-	di_write_unlock(root);
+	di_write_unlock(root, AuLock_IW);
 	err = test_dentry_busy(root, bindex, sigen, verbose);
 	if (!err)
 		err = test_inode_busy(root->d_sb, bindex, sigen, verbose);
-	di_write_lock_child(root); /* aufs_write_lock() calls ..._child() */
+	/* aufs_write_lock() calls ..._child() */
+	di_write_lock_child(root, AuLock_IW);
 
 	return err;
 }
@@ -795,7 +858,7 @@ out:
 
 static int test_file_busy(struct super_block *sb, aufs_bindex_t br_id,
 			  struct file **to_free, int opened)
-	__must_hold(&au_di(sb->s_root)->di_rwsem)
+	__must_hold(AuDiRwsem(sb->s_root), AuIiRwsemD(sb->s_root))
 {
 	int err, idx;
 	unsigned long long ull, max;
@@ -812,7 +875,7 @@ static int test_file_busy(struct super_block *sb, aufs_bindex_t br_id,
 	err = 0;
 	idx = 0;
 	root = sb->s_root;
-	di_write_unlock(root);
+	di_write_unlock(root, AuLock_IW);
 	for (ull = 0; ull < max; ull++) {
 		file = array[ull];
 		if (unlikely(!file))
@@ -831,7 +894,7 @@ static int test_file_busy(struct super_block *sb, aufs_bindex_t br_id,
 		if (unlikely(err))
 			break;
 	}
-	di_write_lock_child(root);
+	di_write_lock_child(root, AuLock_IW);
 	au_farray_free(array, max);
 	AuDebugOn(idx > opened);
 
@@ -1067,9 +1130,9 @@ int au_br_del(struct super_block *sb, struct au_opt_del *del, int remount)
 		 * now we confirmed the branch is deletable.
 		 * let's free the remaining opened dirs on the branch.
 		 */
-		di_write_unlock(root);
+		di_write_unlock(root, AuLock_IW);
 		br_del_file(to_free, opened, br_id);
-		di_write_lock_child(root);
+		di_write_lock_child(root, AuLock_IW);
 	}
 
 	sysaufs_brs_del(sb, bindex);	/* remove successors */
@@ -1340,10 +1403,10 @@ int au_br_mod(struct super_block *sb, struct au_opt_mod *mod, int remount,
 			/* rw --> ro, file might be mmapped */
 			DiMustNoWaiters(root);
 			IiMustNoWaiters(d_inode(root));
-			di_write_unlock(root);
+			di_write_unlock(root, AuLock_IW);
 			err = au_br_mod_files_ro(sb, bindex);
 			/* aufs_write_lock() calls ..._child() */
-			di_write_lock_child(root);
+			di_write_lock_child(root, AuLock_IW);
 
 			if (unlikely(err)) {
 				rerr = -ENOMEM;

@@ -44,8 +44,7 @@ static int epilog(struct inode *dir, aufs_bindex_t bindex,
 	err = au_new_inode(dentry, /*must_new*/1, &inode);
 	if (!err) {
 		d_instantiate(dentry, inode);
-		/* now released through the dinfo of @dentry */
-		__release(&au_ii(inode)->ii_rwsem);
+		ii_write_unlock(inode);
 		dir = d_inode(dentry->d_parent); /* dir inode is locked */
 		IMustLock(dir);
 		au_dir_ts(dir, bindex);
@@ -356,9 +355,9 @@ static int add_simple(struct inode *dir, struct dentry *dentry,
 		goto out_free;
 	err = au_d_may_add(dentry);
 	if (!err) {
-		di_write_lock_parent(parent);
+		di_write_lock_parent(parent, AuLock_IW);
 		err = au_do_add_simple(dir, dentry, arg, a);
-		di_write_unlock(parent);
+		di_write_unlock(parent, AuLock_IW);
 	}
 	if (unlikely(err)) {
 		au_update_dbtop(dentry);
@@ -457,7 +456,7 @@ int aufs_tmpfile(const struct mnt_idmap *idmap, struct inode *dir,
 	err = -EBUSY;
 	parent = d_find_any_alias(dir);
 	AuDebugOn(!parent);
-	di_write_lock_parent(parent);
+	di_write_lock_parent(parent, AuLock_IW);
 	if (unlikely(d_inode(parent) != dir))
 		goto out_parent;
 
@@ -511,8 +510,7 @@ int aufs_tmpfile(const struct mnt_idmap *idmap, struct inode *dir,
 	vfsub_inode_nlink_init(inode, 1);
 	au_ii(inode)->ii_tmpfile = 1;
 	d_tmpfile(file, inode);
-	/* now released through the dinfo of @dentry */
-	__release(&au_ii(inode)->ii_rwsem);
+	ii_write_unlock(inode);
 	au_di(dentry)->di_tmpfile = 1;
 	get_file(h_file);
 	au_di(dentry)->di_htmpfile = h_file;
@@ -526,9 +524,9 @@ out_h_file:
 out_mnt:
 	vfsub_mnt_drop_write(h_mnt);
 out_parent:
-	di_write_unlock(parent);
+	di_write_unlock(parent, AuLock_IW);
 	dput(parent);
-	di_write_unlock(dentry);
+	di_write_unlock(dentry, /*flags*/0);
 	if (!err)
 		goto out_si;
 	if (h_file)
@@ -715,8 +713,8 @@ int aufs_link(struct dentry *src_dentry, struct inode *dir,
 		goto out;
 
 	a->parent = dentry->d_parent; /* dir inode is locked */
-	err = aufs_read_and_write_lock2(dentry, src_dentry,
-					AuLock_NOPLM | AuLock_GEN);
+	err = aufs_read_and_write_lock2_link(dentry, src_dentry,
+					     AuLock_NOPLM | AuLock_GEN);
 	if (unlikely(err))
 		goto out_kfree;
 	err = au_d_linkable(src_dentry);
@@ -729,7 +727,7 @@ int aufs_link(struct dentry *src_dentry, struct inode *dir,
 	a->src_parent = dget_parent(src_dentry);
 	wr_dir_args.force_btgt = au_ibtop(inode);
 
-	di_write_lock_parent(a->parent);
+	di_write_lock_parent(a->parent, AuLock_IW);
 	wr_dir_args.force_btgt = au_wbr(dentry, wr_dir_args.force_btgt);
 	wh_dentry = lock_hdir_lkup_wh(dentry, &dt, src_dentry, &a->pin,
 				      &wr_dir_args);
@@ -776,9 +774,9 @@ int aufs_link(struct dentry *src_dentry, struct inode *dir,
 		if (a->bdst < a->bsrc
 		    /* && h_src_dentry->d_sb != a->h_path.dentry->d_sb */) {
 			au_unpin(&a->pin);
-			di_write_unlock(a->parent);
+			di_write_unlock(a->parent, AuLock_IW);
 			err = au_cpup_before_link(src_dentry, a);
-			di_write_lock_parent(a->parent);
+			di_write_lock_parent(a->parent, AuLock_IW);
 			if (!err)
 				err = au_pin(&a->pin, dentry, a->bdst,
 					     au_opt_udba(sb),
@@ -830,14 +828,14 @@ out_unpin:
 out_wh:
 	dput(wh_dentry);
 out_parent:
-	di_write_unlock(a->parent);
+	di_write_unlock(a->parent, AuLock_IW);
 	dput(a->src_parent);
 out_unlock:
 	if (unlikely(err)) {
 		au_update_dbtop(dentry);
 		d_drop(dentry);
 	}
-	aufs_read_and_write_unlock2(dentry, src_dentry);
+	aufs_read_and_write_unlock2_link(dentry, src_dentry);
 out_kfree:
 	au_kfree_rcu(a);
 out:
@@ -881,7 +879,7 @@ struct dentry *aufs_mkdir(const struct mnt_idmap *idmap, struct inode *dir,
 		goto out_unlock;
 
 	parent = dentry->d_parent; /* dir inode is locked */
-	di_write_lock_parent(parent);
+	di_write_lock_parent(parent, AuLock_IW);
 	wh_dentry = lock_hdir_lkup_wh(dentry, &a->dt, /*src_dentry*/NULL,
 				      &a->pin, &wr_dir_args);
 	ret = wh_dentry;
@@ -949,7 +947,7 @@ out_unpin:
 	au_unpin(&a->pin);
 	dput(wh_dentry);
 out_parent:
-	di_write_unlock(parent);
+	di_write_unlock(parent, AuLock_IW);
 out_unlock:
 	if (IS_ERR(ret)) {
 		au_update_dbtop(dentry);

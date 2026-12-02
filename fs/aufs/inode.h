@@ -107,7 +107,7 @@ int au_ino(struct super_block *sb, aufs_bindex_t bindex, ino_t h_ino,
 	   unsigned int d_type, ino_t *ino);
 /* returns 0 with the iinfo of the new *inode write-locked */
 int au_new_inode(struct dentry *dentry, int must_new, struct inode **inode)
-	__cond_acquires(0, &au_ii(*inode)->ii_rwsem);
+	__cond_acquires(0, AuIiRwsem(*inode));
 int au_test_ro(struct super_block *sb, aufs_bindex_t bindex,
 	       struct inode *inode);
 int au_test_h_perm(const struct mnt_idmap *h_idmap, struct inode *h_inode,
@@ -182,11 +182,15 @@ struct au_icpup_args {
 int au_pin_and_icpup(struct dentry *dentry, struct iattr *ia,
 		     struct au_icpup_args *a);
 
-/* returns 0 with the dinfo read-locked, or an error with nothing locked */
+/*
+ * returns 0 with the dinfo and iinfo read-locked, or an error with nothing
+ * locked
+ */
 int au_h_path_getattr(struct dentry *dentry, struct inode *inode, int force,
 		      struct path *h_path)
-	__cond_acquires_shared(0, &au_di(dentry)->di_rwsem);
-/* the caller already holds the dinfo lock */
+	__cond_acquires_shared(0, AuDiRwsem(dentry))
+	__cond_acquires_shared(0, AuIiRwsemD(dentry));
+/* the caller already holds the dinfo and iinfo locks */
 int au_h_path_getattr_locked(struct dentry *dentry, struct inode *inode,
 			     int force, struct path *h_path);
 
@@ -358,14 +362,14 @@ enum {
  */
 #define AuReadLockFunc(name, lsc) \
 static inline void ii_read_lock_##name(struct inode *i) \
-	__acquires_shared(&au_ii(i)->ii_rwsem) \
+	__acquires_shared(AuIiRwsem(i)) \
 { \
 	au_rw_read_lock_nested(AuIiRwsem(i), AuLsc_II_##lsc); \
 }
 
 #define AuWriteLockFunc(name, lsc) \
 static inline void ii_write_lock_##name(struct inode *i) \
-	__acquires(&au_ii(i)->ii_rwsem) \
+	__acquires(AuIiRwsem(i)) \
 { \
 	au_rw_write_lock_nested(AuIiRwsem(i), AuLsc_II_##lsc); \
 }

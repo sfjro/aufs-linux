@@ -435,9 +435,10 @@ static int au_mvd_args_intermediate(const unsigned char dmsg,
 
 	/* lookup the next lower positive entry */
 	err = -ENOMEM;
-	tmp = au_di_alloc(a->sb, AuLsc_DI_TMP);
+	tmp = au_di_alloc(a->sb);
 	if (unlikely(!tmp))
 		goto out;
+	au_di_tmp_lock(tmp);
 
 	a->bfound = -1;
 	a->bwh = -1;
@@ -650,9 +651,10 @@ int au_mvdown(struct dentry *dentry, struct aufs_mvdown __user *uarg)
 	}
 
 	inode_lock_nested(inode, I_MUTEX_CHILD);
-	aufs_read_lock(dentry, AuLock_DW | AuLock_FLUSH | AuLock_NOPLMW);
+	aufs_read_lock(dentry, AuLock_DW | AuLock_FLUSH | AuLock_NOPLMW
+		       | AuLock_IW);
 
-	di_write_lock_parent(args->parent);
+	di_write_lock_parent(args->parent, AuLock_IW);
 	err = au_mvd_args(dmsg, args);
 	if (unlikely(err))
 		goto out_parent;
@@ -668,8 +670,8 @@ int au_mvdown(struct dentry *dentry, struct aufs_mvdown __user *uarg)
 	/* au_digen_dec(dentry); */
 
 out_parent:
-	di_write_unlock(args->parent);
-	aufs_read_unlock(dentry, AuLock_DW);
+	di_write_unlock(args->parent, AuLock_IW);
+	aufs_read_unlock(dentry, AuLock_DW | AuLock_IW);
 	inode_unlock(inode);
 out_dir:
 	inode_unlock(args->dir);

@@ -85,37 +85,68 @@ static inline struct au_dinfo *au_di(struct dentry *dentry);
 #define AuDiRwsem(d)	(&au_di(d)->di_rwsem)
 
 void au_di_init_once(void *_di);
-struct au_dinfo *au_di_alloc(struct super_block *sb, unsigned int lsc);
+/* returns the new dinfo unlocked */
+struct au_dinfo *au_di_alloc(struct super_block *sb);
 void au_di_free(struct au_dinfo *dinfo);
 void au_di_swap(struct au_dinfo *a, struct au_dinfo *b);
 void au_di_cp(struct au_dinfo *dst, struct au_dinfo *src);
 /* returns 0 with the new dinfo write-locked */
 int au_di_init(struct dentry *dentry)
-	__cond_acquires(0, &au_di(dentry)->di_rwsem);
+	__cond_acquires(0, AuDiRwsem(dentry));
 void au_di_fin(struct dentry *dentry);
 int au_di_realloc(struct au_dinfo *dinfo, int nbr, int may_shrink);
 
 /*
- * Context analysis: only di_rwsem is described.  The iinfo lock is taken
- * only for a positive dentry (and, for di_read_lock(), only with
- * AuLock_IR), which cannot be expressed as a static contract.
+ * do_di_*() lock the dinfo only, and do_di_ii_*() lock the iinfo too and the
+ * dentry must be positive.  The callers should use the entry macros below.
  */
-void di_read_lock(struct dentry *d, int flags, unsigned int lsc)
-	__acquires_shared(&au_di(d)->di_rwsem);
-void di_read_unlock(struct dentry *d, int flags)
-	__releases_shared(&au_di(d)->di_rwsem);
-void di_downgrade_lock(struct dentry *d, int flags)
-	__releases(&au_di(d)->di_rwsem) __acquires_shared(&au_di(d)->di_rwsem);
-void di_write_lock(struct dentry *d, unsigned int lsc)
-	__acquires(&au_di(d)->di_rwsem);
-void di_write_unlock(struct dentry *d)
-	__releases(&au_di(d)->di_rwsem);
-void di_write_lock2_child(struct dentry *d1, struct dentry *d2, int isdir)
-	__acquires(&au_di(d1)->di_rwsem, &au_di(d2)->di_rwsem);
+void do_di_read_lock(struct dentry *d, unsigned int lsc)
+	__acquires_shared(AuDiRwsem(d));
+void do_di_read_unlock(struct dentry *d)
+	__releases_shared(AuDiRwsem(d));
+void do_di_downgrade_lock(struct dentry *d)
+	__releases(AuDiRwsem(d)) __acquires_shared(AuDiRwsem(d));
+void do_di_write_lock(struct dentry *d, unsigned int lsc)
+	__acquires(AuDiRwsem(d));
+void do_di_write_unlock(struct dentry *d)
+	__releases(AuDiRwsem(d));
+void do_di_ii_read_lock(struct dentry *d, unsigned int lsc)
+	__acquires_shared(AuDiRwsem(d), AuIiRwsemD(d));
+void do_di_ii_read_unlock(struct dentry *d)
+	__releases_shared(AuDiRwsem(d), AuIiRwsemD(d));
+void do_di_ii_write_lock(struct dentry *d, unsigned int lsc)
+	__acquires(AuDiRwsem(d), AuIiRwsemD(d));
+void do_di_ii_write_unlock(struct dentry *d)
+	__releases(AuDiRwsem(d), AuIiRwsemD(d));
+
+/* link(2), the new negative @dentry and its positive @src_dentry */
+void di_write_lock2_child_link(struct dentry *dentry, struct dentry *src_dentry)
+	__acquires(AuDiRwsem(dentry))
+	__acquires(AuDiRwsem(src_dentry), AuIiRwsemD(src_dentry));
+void di_write_unlock2_child_link(struct dentry *dentry,
+				 struct dentry *src_dentry)
+	__releases(AuDiRwsem(dentry))
+	__releases(AuDiRwsem(src_dentry), AuIiRwsemD(src_dentry));
+
+/*
+ * rename(2), the dst dentry whose iinfo is locked only when positive (not
+ * described), and the positive src dentry
+ */
+void di_write_lock2_child_rename(struct dentry *dst, struct dentry *src,
+				 int isdir)
+	__acquires(AuDiRwsem(dst))
+	__acquires(AuDiRwsem(src), AuIiRwsemD(src));
+void di_write_unlock2_child_rename(struct dentry *dst, struct dentry *src)
+	__releases(AuDiRwsem(dst))
+	__releases(AuDiRwsem(src), AuIiRwsemD(src));
+
+/* parents, always positive */
 void di_write_lock2_parent(struct dentry *d1, struct dentry *d2, int isdir)
-	__acquires(&au_di(d1)->di_rwsem, &au_di(d2)->di_rwsem);
-void di_write_unlock2(struct dentry *d1, struct dentry *d2)
-	__releases(&au_di(d1)->di_rwsem, &au_di(d2)->di_rwsem);
+	__acquires(AuDiRwsem(d1), AuIiRwsemD(d1))
+	__acquires(AuDiRwsem(d2), AuIiRwsemD(d2));
+void di_write_unlock2_parent(struct dentry *d1, struct dentry *d2)
+	__releases(AuDiRwsem(d1), AuIiRwsemD(d1))
+	__releases(AuDiRwsem(d2), AuIiRwsemD(d2));
 
 struct dentry *au_h_dptr(struct dentry *dentry, aufs_bindex_t bindex);
 struct dentry *au_h_d_alias(struct dentry *dentry, aufs_bindex_t bindex);
@@ -153,50 +184,102 @@ enum {
 };
 
 /*
- * di_read_lock_child, di_write_lock_child,
- * di_read_lock_child2, di_write_lock_child2,
- * di_read_lock_child3, di_write_lock_child3,
- * di_read_lock_parent, di_write_lock_parent,
- * di_read_lock_parent2, di_write_lock_parent2,
- * di_read_lock_parent3, di_write_lock_parent3,
+ * Entry points of the dinfo lock.  @flags must be a constant, which selects
+ * the function at compile time:
+ * - AuLock_IR (read) / AuLock_IW (write): lock the iinfo too, and the
+ *   dentry must be positive.
+ * - neither: lock the dinfo only.
+ * di_downgrade_lock() with AuLock_IR downgrades the iinfo too, and with
+ * AuLock_IW leaves it write-locked.
  */
-#define AuReadLockFunc(name, lsc) \
-static inline void di_read_lock_##name(struct dentry *d, int flags) \
-	__acquires_shared(&au_di(d)->di_rwsem) \
-{ di_read_lock(d, flags, AuLsc_DI_##lsc); }
+#define di_read_lock(__d, __flags, __lsc) do {				\
+	struct dentry *_d = (__d);					\
+	const int _flags = (__flags);					\
+	unsigned int _lsc = (__lsc);					\
+									\
+	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
+	if (au_ftest_lock(_flags, IR))					\
+		do_di_ii_read_lock(_d, _lsc);				\
+	else								\
+		do_di_read_lock(_d, _lsc);				\
+} while (0)
 
-#define AuWriteLockFunc(name, lsc) \
-static inline void di_write_lock_##name(struct dentry *d) \
-	__acquires(&au_di(d)->di_rwsem) \
-{ di_write_lock(d, AuLsc_DI_##lsc); }
+#define di_read_unlock(__d, __flags) do {				\
+	struct dentry *_d = (__d);					\
+	const int _flags = (__flags);					\
+									\
+	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
+	if (au_ftest_lock(_flags, IR))					\
+		do_di_ii_read_unlock(_d);				\
+	else								\
+		do_di_read_unlock(_d);					\
+} while (0)
 
-#define AuRWLockFuncs(name, lsc) \
-	AuReadLockFunc(name, lsc) \
-	AuWriteLockFunc(name, lsc)
+#define di_downgrade_lock(__d, __flags) do {				\
+	struct dentry *_d = (__d);					\
+	const int _flags = (__flags);					\
+									\
+	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
+	if (au_ftest_lock(_flags, IR))					\
+		ii_downgrade_lock(d_inode(_d));				\
+	do_di_downgrade_lock(_d);					\
+} while (0)
 
-AuRWLockFuncs(child, CHILD);
-AuRWLockFuncs(child2, CHILD2);
-AuRWLockFuncs(child3, CHILD3);
-AuRWLockFuncs(parent, PARENT);
-AuRWLockFuncs(parent2, PARENT2);
-AuRWLockFuncs(parent3, PARENT3);
+#define di_write_lock(__d, __flags, __lsc) do {				\
+	struct dentry *_d = (__d);					\
+	const int _flags = (__flags);					\
+	unsigned int _lsc = (__lsc);					\
+									\
+	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
+	if (au_ftest_lock(_flags, IW))					\
+		do_di_ii_write_lock(_d, _lsc);				\
+	else								\
+		do_di_write_lock(_d, _lsc);				\
+} while (0)
 
-#undef AuReadLockFunc
-#undef AuWriteLockFunc
-#undef AuRWLockFuncs
+#define di_write_unlock(__d, __flags) do {				\
+	struct dentry *_d = (__d);					\
+	const int _flags = (__flags);					\
+									\
+	BUILD_BUG_ON(!__builtin_constant_p(__flags));			\
+	if (au_ftest_lock(_flags, IW))					\
+		do_di_ii_write_unlock(_d);				\
+	else								\
+		do_di_write_unlock(_d);					\
+} while (0)
+
+#define di_read_lock_child(d, flags)	di_read_lock(d, flags, AuLsc_DI_CHILD)
+#define di_read_lock_child2(d, flags)	di_read_lock(d, flags, AuLsc_DI_CHILD2)
+#define di_read_lock_child3(d, flags)	di_read_lock(d, flags, AuLsc_DI_CHILD3)
+#define di_read_lock_parent(d, flags)	di_read_lock(d, flags, AuLsc_DI_PARENT)
+#define di_read_lock_parent2(d, flags) \
+	di_read_lock(d, flags, AuLsc_DI_PARENT2)
+#define di_read_lock_parent3(d, flags) \
+	di_read_lock(d, flags, AuLsc_DI_PARENT3)
+#define di_write_lock_child(d, flags)	di_write_lock(d, flags, AuLsc_DI_CHILD)
+#define di_write_lock_child2(d, flags) \
+	di_write_lock(d, flags, AuLsc_DI_CHILD2)
+#define di_write_lock_child3(d, flags) \
+	di_write_lock(d, flags, AuLsc_DI_CHILD3)
+#define di_write_lock_parent(d, flags) \
+	di_write_lock(d, flags, AuLsc_DI_PARENT)
+#define di_write_lock_parent2(d, flags) \
+	di_write_lock(d, flags, AuLsc_DI_PARENT2)
+#define di_write_lock_parent3(d, flags) \
+	di_write_lock(d, flags, AuLsc_DI_PARENT3)
 
 /*
- * write-lock/unlock the dinfo of @d unless it is @held, whose dinfo the
- * caller already holds.  Used while walking up the ancestors; which one
- * is locked depends on the dentry identity, so not described for context
- * analysis.
+ * write-lock/unlock the dinfo and iinfo of @d unless it is @held, whose
+ * locks the caller already holds.  Used while walking up the ancestors
+ * (always positive); which one is locked depends on the dentry identity, so
+ * not described for context analysis.
  */
 static inline void di_write_lock_unless(struct dentry *d, struct dentry *held,
 					unsigned int lsc)
 	__context_unsafe(/* depends on d != held */)
 {
 	if (d != held)
-		di_write_lock(d, lsc);
+		do_di_ii_write_lock(d, lsc);
 }
 
 static inline void di_write_unlock_unless(struct dentry *d,
@@ -204,12 +287,18 @@ static inline void di_write_unlock_unless(struct dentry *d,
 	__context_unsafe(/* depends on d != held */)
 {
 	if (d != held)
-		di_write_unlock(d);
+		do_di_ii_write_unlock(d);
 }
 
-/* release a dinfo from au_di_alloc() which was never published */
+/* lock/unlock a temporary dinfo from au_di_alloc(), never published */
+static inline void au_di_tmp_lock(struct au_dinfo *dinfo)
+	__acquires(&dinfo->di_rwsem)
+{
+	au_rw_write_lock_nested(&dinfo->di_rwsem, AuLsc_DI_TMP);
+}
+
 static inline void au_di_tmp_unlock(struct au_dinfo *dinfo)
-	__context_unsafe(/* locked by au_di_alloc() */)
+	__releases(&dinfo->di_rwsem)
 {
 	au_rw_write_unlock(&dinfo->di_rwsem);
 }

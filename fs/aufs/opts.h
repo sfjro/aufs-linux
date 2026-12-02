@@ -240,9 +240,9 @@ int au_opts_verify(struct super_block *sb, unsigned long sb_flags,
 		   unsigned int pending);
 /* called with the root dinfo write-locked */
 int au_opts_mount(struct super_block *sb, struct au_opts *opts)
-	__must_hold(&au_di(sb->s_root)->di_rwsem);
+	__must_hold(AuDiRwsem(sb->s_root), AuIiRwsemD(sb->s_root));
 int au_opts_remount(struct super_block *sb, struct au_opts *opts)
-	__must_hold(&au_di(sb->s_root)->di_rwsem);
+	__must_hold(AuDiRwsem(sb->s_root), AuIiRwsemD(sb->s_root));
 
 unsigned int au_opt_udba(struct super_block *sb);
 

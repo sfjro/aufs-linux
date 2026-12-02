@@ -642,7 +642,7 @@ static int au_opt_simple(struct super_block *sb, struct au_opt *opt,
  */
 static int au_opt_br(struct super_block *sb, struct au_opt *opt,
 		     struct au_opts *opts)
-	__must_hold(&au_di(sb->s_root)->di_rwsem)
+	__must_hold(AuDiRwsem(sb->s_root), AuIiRwsemD(sb->s_root))
 {
 	int err, do_refresh;
 
