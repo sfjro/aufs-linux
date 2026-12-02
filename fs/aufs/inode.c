@@ -277,7 +277,7 @@ out:
  */
 /* returns 0 with the iinfo write-locked */
 static int reval_inode(struct inode *inode, struct dentry *dentry)
-	__cond_acquires(0, &au_ii(inode)->ii_rwsem)
+	__cond_acquires(0, AuIiRwsem(inode))
 {
 	int err;
 	unsigned int gen, igflags;

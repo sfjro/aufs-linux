@@ -51,8 +51,9 @@ int au_wr_dir_need_wh(struct dentry *dentry, int isdir, aufs_bindex_t *bcpup)
 
 		need_wh = -ENOMEM;
 		dinfo = au_di(dentry);
-		tmp = au_di_alloc(sb, AuLsc_DI_TMP);
+		tmp = au_di_alloc(sb);
 		if (tmp) {
+			au_di_tmp_lock(tmp);
 			au_di_cp(tmp, dinfo);
 			au_di_swap(tmp, dinfo);
 			/* returns the number of positive dentries */
@@ -316,7 +317,7 @@ int aufs_unlink(struct inode *dir, struct dentry *dentry)
 	if (unlikely(!a))
 		goto out;
 
-	err = aufs_read_lock(dentry, AuLock_DW | AuLock_GEN);
+	err = aufs_read_lock(dentry, AuLock_DW | AuLock_IW | AuLock_GEN);
 	if (unlikely(err))
 		goto out_free;
 	err = au_d_hashed_positive(dentry);
@@ -332,7 +333,7 @@ int aufs_unlink(struct inode *dir, struct dentry *dentry)
 	bwh = au_dbwh(dentry);
 	bindex = -1;
 	parent = dentry->d_parent; /* dir inode is locked */
-	di_write_lock_parent(parent);
+	di_write_lock_parent(parent, AuLock_IW);
 	wh_dentry = lock_hdir_create_wh(dentry, /*isdir*/0, &bindex, &a->dt,
 					&a->pin);
 	err = PTR_ERR(wh_dentry);
@@ -383,9 +384,9 @@ out_unpin:
 	dput(wh_dentry);
 	dput(a->h_path.dentry);
 out_parent:
-	di_write_unlock(parent);
+	di_write_unlock(parent, AuLock_IW);
 out_unlock:
-	aufs_read_unlock(dentry, AuLock_DW);
+	aufs_read_unlock(dentry, AuLock_DW | AuLock_IW);
 out_free:
 	au_kfree_rcu(a);
 out:
@@ -412,7 +413,8 @@ int aufs_rmdir(struct inode *dir, struct dentry *dentry)
 	if (unlikely(!a))
 		goto out;
 
-	err = aufs_read_lock(dentry, AuLock_DW | AuLock_FLUSH | AuLock_GEN);
+	err = aufs_read_lock(dentry, AuLock_DW | AuLock_FLUSH | AuLock_GEN
+			     | AuLock_IW);
 	if (unlikely(err))
 		goto out_free;
 	err = au_alive_dir(dentry);
@@ -430,7 +432,7 @@ int aufs_rmdir(struct inode *dir, struct dentry *dentry)
 		goto out_unlock;
 
 	parent = dentry->d_parent; /* dir inode is locked */
-	di_write_lock_parent(parent);
+	di_write_lock_parent(parent, AuLock_IW);
 	err = au_test_empty(dentry, &args->whlist);
 	if (unlikely(err))
 		goto out_parent;
@@ -491,11 +493,11 @@ out_unpin:
 	dput(wh_dentry);
 	dput(h_dentry);
 out_parent:
-	di_write_unlock(parent);
+	di_write_unlock(parent, AuLock_IW);
 	if (args)
 		au_whtmp_rmdir_free(args);
 out_unlock:
-	aufs_read_unlock(dentry, AuLock_DW);
+	aufs_read_unlock(dentry, AuLock_DW | AuLock_IW);
 out_free:
 	au_kfree_rcu(a);
 out:

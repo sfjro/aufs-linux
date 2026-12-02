@@ -145,7 +145,7 @@ static int au_cmoo(struct dentry *dentry)
 		goto out;
 
 	parent = dget_parent(dentry);
-	di_write_lock_parent(parent);
+	di_write_lock_parent(parent, AuLock_IW);
 	err = au_wbr_do_copyup_bu(dentry, cpg.bsrc - 1);
 	cpg.bdst = err;
 	if (unlikely(err < 0)) {
@@ -217,13 +217,13 @@ int au_do_open(struct file *file, struct au_do_open_args *args)
 
 	dentry = file->f_path.dentry;
 	AuDebugOn(IS_ERR_OR_NULL(dentry));
-	di_write_lock_child(dentry);
+	di_write_lock_child(dentry, AuLock_IW);
 	err = au_cmoo(dentry);
 	if (!err) {
 		if (!aopen) {
 			err = args->open(file, vfsub_file_flags(file),
 					 au_di(dentry)->di_htmpfile);
-			di_write_unlock(dentry);
+			di_write_unlock(dentry, AuLock_IW);
 		} else {
 			di_downgrade_lock(dentry, AuLock_IR);
 			lockdep_off();
@@ -233,7 +233,7 @@ int au_do_open(struct file *file, struct au_do_open_args *args)
 			di_read_unlock(dentry, AuLock_IR);
 		}
 	} else
-		di_write_unlock(dentry);
+		di_write_unlock(dentry, AuLock_IW);
 
 	finfo = au_fi(file);
 	if (!err) {
@@ -415,7 +415,7 @@ int au_ready_to_write(struct file *file, loff_t len, struct au_pin *pin)
 
 	/* need to cpup or reopen */
 	parent = dget_parent(cpg.dentry);
-	di_write_lock_parent(parent);
+	di_write_lock_parent(parent, AuLock_IW);
 	err = AuWbrCopyup(au_sbi(sb), cpg.dentry);
 	cpg.bdst = err;
 	if (unlikely(err < 0))
@@ -462,8 +462,9 @@ int au_ready_to_write(struct file *file, loff_t len, struct au_pin *pin)
 
 	if (!err) {
 		au_pin_set_parent_lflag(pin, /*lflag*/0);
-		/* the parent dinfo read lock is owned by @pin now */
-		__release_shared(&au_di(parent)->di_rwsem);
+		/* the parent dinfo/iinfo read locks are owned by @pin now */
+		__release_shared(AuDiRwsem(parent));
+		__release_shared(AuIiRwsemD(parent));
 		goto out_dput; /* success */
 	}
 	au_unpin(pin);
@@ -702,14 +703,15 @@ out:
 
 /*
  * common function to regular file and dir.
- * returns 0 with finfo and dinfo write-locked, or an error with nothing
- * locked.
+ * returns 0 with finfo, dinfo and iinfo write-locked, or an error with
+ * nothing locked.
  */
 static int au_do_reval_and_lock_fdi(struct file *file,
 				    int (*reopen)(struct file *file),
 				    unsigned int fi_lsc)
 	__cond_acquires(0, &au_fi(file)->fi_rwsem)
-	__cond_acquires(0, &au_di(file->f_path.dentry)->di_rwsem)
+	__cond_acquires(0, AuDiRwsem(file->f_path.dentry))
+	__cond_acquires(0, AuIiRwsemF(file))
 {
 	int err;
 	unsigned int sigen, figen;
@@ -725,9 +727,9 @@ static int au_do_reval_and_lock_fdi(struct file *file,
 	fi_write_lock_nested(file, fi_lsc);
 	figen = au_figen(file);
 	if (!fi_lsc)
-		di_write_lock_child(dentry);
+		di_write_lock_child(dentry, AuLock_IW);
 	else
-		di_write_lock_child2(dentry);
+		di_write_lock_child2(dentry, AuLock_IW);
 	btop = au_dbtop(dentry);
 	pseudo_link = (btop != au_ibtop(inode));
 	if (sigen == figen && !pseudo_link && au_fbtop(file) == btop)
@@ -742,7 +744,7 @@ static int au_do_reval_and_lock_fdi(struct file *file,
 	if (!err)
 		err = refresh_file(file, reopen);
 	if (unlikely(err)) {
-		di_write_unlock(dentry);
+		di_write_unlock(dentry, AuLock_IW);
 		fi_write_unlock(file);
 	}
 

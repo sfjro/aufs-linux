@@ -42,9 +42,11 @@ void au_si_free(struct kobject *kobj)
 	au_kfree_rcu(sbinfo);
 }
 
-/* returns the new sbinfo write-locked */
+/*
+ * returns the new sbinfo unlocked.  si_rwsem is write-locked while
+ * initializing, since the sbinfo is visible through sysfs already.
+ */
 struct au_sbinfo *au_si_alloc(struct super_block *sb)
-	__context_unsafe(/* the new sbinfo is returned locked */)
 {
 	struct au_sbinfo *sbinfo;
 	int err, i;
@@ -70,7 +72,8 @@ struct au_sbinfo *au_si_alloc(struct super_block *sb)
 		goto out_br;
 
 	au_nwt_init(&sbinfo->si_nowait);
-	au_rw_init_wlock(&sbinfo->si_rwsem);
+	au_rw_init(&sbinfo->si_rwsem);
+	au_rw_write_lock(&sbinfo->si_rwsem);
 
 	au_lcnt_init(&sbinfo->si_ninodes, /*release*/NULL);
 	au_lcnt_init(&sbinfo->si_nfiles, /*release*/NULL);
@@ -116,6 +119,7 @@ struct au_sbinfo *au_si_alloc(struct super_block *sb)
 		sb->s_fs_info = sbinfo;
 		si_pid_set(sb);
 	}
+	au_rw_write_unlock(&sbinfo->si_rwsem);
 	return sbinfo; /* success */
 
 out_br:
@@ -280,18 +284,29 @@ int do_si_write_lock_noplm(struct super_block *sb, int flags)
  * dentry and super_block lock. call at entry point.
  *
  * Called through the aufs_read_{lock,unlock}() macros in super.h, which
- * select one of these by @flags.  do_aufs_read_lock{,_gen_noplm}()
- * read-lock the dinfo and the _dw variants write-lock it.  The _gen_noplm
- * variants are for AuLock_GEN and/or AuLock_NOPLM and may fail, the others
- * never fail.
+ * select one of these by @flags.  do_aufs_read_lock{,_gen_noplm}{,_ii}()
+ * read-lock the dinfo and the _dw variants write-lock it.  The _ii variants
+ * lock the iinfo too (read with AuLock_IR, write with AuLock_DW and
+ * AuLock_IW), and the dentry must be positive.  The _gen_noplm variants are
+ * for AuLock_GEN and/or AuLock_NOPLM and may fail, the others never fail.
  */
+
 void do_aufs_read_lock(struct dentry *dentry, int flags)
 {
 	AuDebugOn(au_ftest_lock(flags, GEN) || au_ftest_lock(flags, NOPLM));
 	AuDebugOn(au_ftest_lock(flags, DW));
 
 	do_si_read_lock(dentry->d_sb, flags);
-	di_read_lock_child(dentry, flags);
+	do_di_read_lock(dentry, AuLsc_DI_CHILD);
+}
+
+void do_aufs_read_lock_ii(struct dentry *dentry, int flags)
+{
+	AuDebugOn(au_ftest_lock(flags, GEN) || au_ftest_lock(flags, NOPLM));
+	AuDebugOn(au_ftest_lock(flags, DW));
+
+	do_si_read_lock(dentry->d_sb, flags);
+	do_di_ii_read_lock(dentry, AuLsc_DI_CHILD);
 }
 
 void do_aufs_read_lock_dw(struct dentry *dentry, int flags)
@@ -300,10 +315,19 @@ void do_aufs_read_lock_dw(struct dentry *dentry, int flags)
 	AuDebugOn(!au_ftest_lock(flags, DW));
 
 	do_si_read_lock(dentry->d_sb, flags);
-	di_write_lock_child(dentry);
+	do_di_write_lock(dentry, AuLsc_DI_CHILD);
 }
 
-/* si_rwsem part of do_aufs_read_lock_gen_noplm{,_dw}() */
+void do_aufs_read_lock_dw_ii(struct dentry *dentry, int flags)
+{
+	AuDebugOn(au_ftest_lock(flags, GEN) || au_ftest_lock(flags, NOPLM));
+	AuDebugOn(!au_ftest_lock(flags, DW));
+
+	do_si_read_lock(dentry->d_sb, flags);
+	do_di_ii_write_lock(dentry, AuLsc_DI_CHILD);
+}
+
+/* si_rwsem part of do_aufs_read_lock_gen_noplm*() */
 static int aufs_si_read_lock_noplm(struct super_block *sb, int flags)
 	__cond_acquires_shared(0, &au_sbi(sb)->si_rwsem)
 {
@@ -313,7 +337,7 @@ static int aufs_si_read_lock_noplm(struct super_block *sb, int flags)
 	return 0;
 }
 
-/* AuLock_GEN part of do_aufs_read_lock_gen_noplm{,_dw}(), with locks held */
+/* AuLock_GEN part of do_aufs_read_lock_gen_noplm*(), with locks held */
 static int aufs_read_lock_test_gen(struct dentry *dentry, int flags)
 {
 	int err;
@@ -347,10 +371,30 @@ int do_aufs_read_lock_gen_noplm(struct dentry *dentry, int flags)
 	if (unlikely(err))
 		goto out;
 
-	di_read_lock_child(dentry, flags);
+	do_di_read_lock(dentry, AuLsc_DI_CHILD);
 	err = aufs_read_lock_test_gen(dentry, flags);
 	if (unlikely(err))
 		do_aufs_read_unlock(dentry, flags);
+
+out:
+	return err;
+}
+
+int do_aufs_read_lock_gen_noplm_ii(struct dentry *dentry, int flags)
+{
+	int err;
+
+	AuDebugOn(!au_ftest_lock(flags, GEN) && !au_ftest_lock(flags, NOPLM));
+	AuDebugOn(au_ftest_lock(flags, DW));
+
+	err = aufs_si_read_lock_noplm(dentry->d_sb, flags);
+	if (unlikely(err))
+		goto out;
+
+	do_di_ii_read_lock(dentry, AuLsc_DI_CHILD);
+	err = aufs_read_lock_test_gen(dentry, flags);
+	if (unlikely(err))
+		do_aufs_read_unlock_ii(dentry, flags);
 
 out:
 	return err;
@@ -367,10 +411,30 @@ int do_aufs_read_lock_gen_noplm_dw(struct dentry *dentry, int flags)
 	if (unlikely(err))
 		goto out;
 
-	di_write_lock_child(dentry);
+	do_di_write_lock(dentry, AuLsc_DI_CHILD);
 	err = aufs_read_lock_test_gen(dentry, flags);
 	if (unlikely(err))
 		do_aufs_read_unlock_dw(dentry, flags);
+
+out:
+	return err;
+}
+
+int do_aufs_read_lock_gen_noplm_dw_ii(struct dentry *dentry, int flags)
+{
+	int err;
+
+	AuDebugOn(!au_ftest_lock(flags, GEN) && !au_ftest_lock(flags, NOPLM));
+	AuDebugOn(!au_ftest_lock(flags, DW));
+
+	err = aufs_si_read_lock_noplm(dentry->d_sb, flags);
+	if (unlikely(err))
+		goto out;
+
+	do_di_ii_write_lock(dentry, AuLsc_DI_CHILD);
+	err = aufs_read_lock_test_gen(dentry, flags);
+	if (unlikely(err))
+		do_aufs_read_unlock_dw_ii(dentry, flags);
 
 out:
 	return err;
@@ -380,7 +444,15 @@ void do_aufs_read_unlock(struct dentry *dentry, int flags)
 {
 	AuDebugOn(au_ftest_lock(flags, DW));
 
-	di_read_unlock(dentry, flags);
+	do_di_read_unlock(dentry);
+	si_read_unlock(dentry->d_sb);
+}
+
+void do_aufs_read_unlock_ii(struct dentry *dentry, int flags)
+{
+	AuDebugOn(au_ftest_lock(flags, DW));
+
+	do_di_ii_read_unlock(dentry);
 	si_read_unlock(dentry->d_sb);
 }
 
@@ -388,23 +460,31 @@ void do_aufs_read_unlock_dw(struct dentry *dentry, int flags)
 {
 	AuDebugOn(!au_ftest_lock(flags, DW));
 
-	di_write_unlock(dentry);
+	do_di_write_unlock(dentry);
+	si_read_unlock(dentry->d_sb);
+}
+
+void do_aufs_read_unlock_dw_ii(struct dentry *dentry, int flags)
+{
+	AuDebugOn(!au_ftest_lock(flags, DW));
+
+	do_di_ii_write_unlock(dentry);
 	si_read_unlock(dentry->d_sb);
 }
 
 void aufs_write_lock(struct dentry *dentry)
 {
 	do_si_write_lock(dentry->d_sb, AuLock_FLUSH | AuLock_NOPLMW);
-	di_write_lock_child(dentry);
+	di_write_lock_child(dentry, AuLock_IW);
 }
 
 void aufs_write_unlock(struct dentry *dentry)
 {
-	di_write_unlock(dentry);
+	di_write_unlock(dentry, AuLock_IW);
 	si_write_unlock(dentry->d_sb);
 }
 
-/* AuLock_GEN part of aufs_read_and_write_lock2(), with locks held */
+/* AuLock_GEN part of aufs_read_and_write_lock2_*(), with locks held */
 static int aufs_lock2_test_gen(struct dentry *d1, struct dentry *d2, int flags)
 {
 	int err;
@@ -424,25 +504,61 @@ static int aufs_lock2_test_gen(struct dentry *d1, struct dentry *d2, int flags)
 	return err;
 }
 
-int aufs_read_and_write_lock2(struct dentry *d1, struct dentry *d2, int flags)
+/*
+ * for rename(2), the dst dentry whose iinfo is locked only when positive (not
+ * described for context analysis), and the positive src dentry.
+ */
+int aufs_read_and_write_lock2_rename(struct dentry *dst, struct dentry *src,
+				     int flags)
 {
 	int err;
 
-	err = aufs_si_read_lock_noplm(d1->d_sb, flags);
+	err = aufs_si_read_lock_noplm(dst->d_sb, flags);
 	if (unlikely(err))
 		goto out;
 
-	di_write_lock2_child(d1, d2, au_ftest_lock(flags, DIRS));
-	err = aufs_lock2_test_gen(d1, d2, flags);
+	di_write_lock2_child_rename(dst, src, au_ftest_lock(flags, DIRS));
+	err = aufs_lock2_test_gen(dst, src, flags);
 	if (unlikely(err))
-		aufs_read_and_write_unlock2(d1, d2);
+		aufs_read_and_write_unlock2_rename(dst, src);
 
 out:
 	return err;
 }
 
-void aufs_read_and_write_unlock2(struct dentry *d1, struct dentry *d2)
+void aufs_read_and_write_unlock2_rename(struct dentry *dst,
+					struct dentry *src)
 {
-	di_write_unlock2(d1, d2);
-	si_read_unlock(d1->d_sb);
+	di_write_unlock2_child_rename(dst, src);
+	si_read_unlock(dst->d_sb);
+}
+
+/*
+ * for link(2), the new negative @dentry and the positive @src_dentry, whose
+ * iinfo is locked too.  The iinfo is shared by them once linked, and
+ * released through @src_dentry.
+ */
+int aufs_read_and_write_lock2_link(struct dentry *dentry,
+				   struct dentry *src_dentry, int flags)
+{
+	int err;
+
+	err = aufs_si_read_lock_noplm(dentry->d_sb, flags);
+	if (unlikely(err))
+		goto out;
+
+	di_write_lock2_child_link(dentry, src_dentry);
+	err = aufs_lock2_test_gen(dentry, src_dentry, flags);
+	if (unlikely(err))
+		aufs_read_and_write_unlock2_link(dentry, src_dentry);
+
+out:
+	return err;
+}
+
+void aufs_read_and_write_unlock2_link(struct dentry *dentry,
+				      struct dentry *src_dentry)
+{
+	di_write_unlock2_child_link(dentry, src_dentry);
+	si_read_unlock(dentry->d_sb);
 }

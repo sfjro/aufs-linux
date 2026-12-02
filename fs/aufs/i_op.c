@@ -147,22 +147,13 @@ out:
 
 /* ---------------------------------------------------------------------- */
 
-/*
- * after d_splice_alias(@inode, @dentry) returned @ret.  If @dentry got
- * @inode, the iinfo lock is released later by di_write_unlock(@dentry),
- * otherwise here.
- */
-static void au_lookup_post(struct dentry *dentry, struct inode *inode,
-			   struct dentry *ret)
-	__releases(&au_ii(inode)->ii_rwsem)
+/* after d_splice_alias(@inode, @dentry) returned @ret */
+static void au_lookup_post(struct inode *inode, struct dentry *ret)
+	__releases(AuIiRwsem(inode))
 {
 	if (!IS_ERR(ret)) {
 		iput(inode);
-		if (ret && ret != dentry)
-			ii_write_unlock(inode);
-		else
-			/* now released through the dinfo of @dentry */
-			__release(&au_ii(inode)->ii_rwsem);
+		ii_write_unlock(inode);
 	} else {
 		ii_write_unlock(inode);
 		iput(inode);
@@ -224,12 +215,12 @@ static struct dentry *aufs_lookup(struct inode *dir, struct dentry *dentry,
 		}
 		atomic_inc(&inode->i_count);
 		ret = d_splice_alias(inode, dentry);
-		au_lookup_post(dentry, inode, ret);
+		au_lookup_post(inode, ret);
 	} else
 		ret = d_splice_alias(NULL, dentry);
 
 out_unlock:
-	di_write_unlock(dentry);
+	di_write_unlock(dentry, /*flags*/0);
 out_si:
 	si_read_unlock(sb);
 out:
@@ -377,7 +368,7 @@ static int aufs_atomic_open(struct inode *dir, struct dentry *dentry,
 
 	sb = dentry->d_sb;
 	parent = dentry->d_parent;	/* dir is locked */
-	di_write_lock_parent(parent);
+	di_write_lock_parent(parent, AuLock_IW);
 	err = au_lkup_dentry(dentry, /*btop*/0, AuLkup_ALLOW_NEG);
 	if (unlikely(err < 0))
 		goto out_parent;
@@ -403,8 +394,8 @@ static int aufs_atomic_open(struct inode *dir, struct dentry *dentry,
 		fput(args.file);
 		args.file = NULL;
 	}
-	di_write_unlock(parent);
-	di_write_unlock(dentry);
+	di_write_unlock(parent, AuLock_IW);
+	di_write_unlock(dentry, /*flags*/0);
 	if (unlikely(err < 0)) {
 		if (args.file)
 			fput(args.file);
@@ -426,8 +417,8 @@ static int aufs_atomic_open(struct inode *dir, struct dentry *dentry,
 	goto out_sb; /* success */
 
 out_parent:
-	di_write_unlock(parent);
-	di_write_unlock(dentry);
+	di_write_unlock(parent, AuLock_IW);
+	di_write_unlock(dentry, /*flags*/0);
 out_sb:
 	si_read_unlock(sb);
 out:
@@ -492,10 +483,10 @@ static int au_wr_dir_cpup(struct dentry *dentry, struct dentry *parent,
 		err = au_do_wr_dir_cpup(dentry, parent, add_entry, bcpup,
 					btop);
 	} else {
-		di_write_lock_parent(parent);
+		di_write_lock_parent(parent, AuLock_IW);
 		err = au_do_wr_dir_cpup(dentry, parent, add_entry, bcpup,
 					btop);
-		di_write_unlock(parent);
+		di_write_unlock(parent, AuLock_IW);
 	}
 
 	return err;
@@ -674,8 +665,8 @@ struct dentry *au_pinned_h_parent(struct au_pin *pin)
 }
 
 /*
- * Lock/unlock the parent dinfo unless the caller has locked it
- * (AuPin_DI_LOCKED).  Whether it is held is kept in @p, so it is not
+ * Lock/unlock the parent dinfo and iinfo unless the caller has locked them
+ * (AuPin_DI_LOCKED).  Whether they are held is kept in @p, so it is not
  * described for context analysis.
  */
 static void au_pin_di_read_lock(struct au_pin *p)
@@ -854,7 +845,7 @@ static struct dentry *au_icpup_lock_parent(struct dentry *dentry)
 	if (IS_ROOT(dentry))
 		return NULL;
 	parent = dget_parent(dentry);
-	di_write_lock_parent(parent);
+	di_write_lock_parent(parent, AuLock_IW);
 	return parent;
 }
 
@@ -862,7 +853,7 @@ static void au_icpup_unlock_parent(struct dentry *parent)
 	__context_unsafe(/* held iff @parent is non-NULL */)
 {
 	if (parent) {
-		di_write_unlock(parent);
+		di_write_unlock(parent, AuLock_IW);
 		dput(parent);
 	}
 }
@@ -1094,14 +1085,14 @@ static int aufs_setattr(const struct mnt_idmap *idmap, struct dentry *dentry,
 		ia->ia_file = au_hf_top(file);
 		a->udba = AuOpt_UDBA_NONE;
 		err = au_do_setattr(dentry, ia, a);
-		di_write_unlock(file->f_path.dentry);
+		di_write_unlock(file->f_path.dentry, AuLock_IW);
 		fi_write_unlock(file);
 		ia->ia_file = file;
 		ia->ia_valid |= ATTR_FILE;
 	} else {
 		/* fchmod() doesn't pass ia_file */
 		a->udba = au_opt_udba(sb);
-		di_write_lock_child(dentry);
+		di_write_lock_child(dentry, AuLock_IW);
 		/* no d_unlinked(), to set UDBA_NONE for root */
 		if (d_unhashed(dentry))
 			a->udba = AuOpt_UDBA_NONE;
@@ -1111,7 +1102,7 @@ static int aufs_setattr(const struct mnt_idmap *idmap, struct dentry *dentry,
 		}
 		if (!err)
 			err = au_do_setattr(dentry, ia, a);
-		di_write_unlock(dentry);
+		di_write_unlock(dentry, AuLock_IW);
 	}
 
 out_si:
@@ -1175,7 +1166,7 @@ ssize_t au_sxattr(struct dentry *dentry, struct inode *inode,
 		goto out_kfree;
 
 	h_path.dentry = NULL;	/* silence gcc */
-	di_write_lock_child(dentry);
+	di_write_lock_child(dentry, AuLock_IW);
 	err = au_h_path_to_set_attr(dentry, a, &h_path);
 	if (unlikely(err))
 		goto out_di;
@@ -1208,7 +1199,7 @@ ssize_t au_sxattr(struct dentry *dentry, struct inode *inode,
 		au_update_dbtop(dentry);
 
 out_di:
-	di_write_unlock(dentry);
+	di_write_unlock(dentry, AuLock_IW);
 	si_read_unlock(sb);
 out_kfree:
 	au_kfree_rcu(a);
@@ -1318,14 +1309,14 @@ int au_h_path_getattr(struct dentry *dentry, struct inode *inode, int force,
 			}
 		} else {
 			AuDebugOn(IS_ROOT(dentry));
-			di_write_lock_child(dentry);
+			di_write_lock_child(dentry, AuLock_IW);
 			err = au_dbrange_test(dentry);
 			if (!err)
 				err = au_reval_for_attr(dentry, sigen);
 			if (!err)
 				di_downgrade_lock(dentry, AuLock_IR);
 			else {
-				di_write_unlock(dentry);
+				di_write_unlock(dentry, AuLock_IW);
 				goto out;
 			}
 		}

@@ -63,16 +63,20 @@ static inline struct au_iinfo *au_ii(struct inode *inode)
  * the iinfo lock.  AuIiRwsemD() is the one of d_inode(@d), and
  * AuIiRwsemF() is the one of the file, which is the same as the one of the
  * dentry, since file_inode(file) is d_inode(file->f_path.dentry) for aufs.
+ * The annotations for context analysis name the locks by them, and the
+ * getters tell the analysis which lock they return by __returns_ctx_lock().
  */
 #define AuIiRwsem(i)	(&au_ii(i)->ii_rwsem)
 
 static inline struct rw_semaphore *au_ii_rwsem_d(struct dentry *d)
+	__returns_ctx_lock(AuIiRwsem(d_inode(d)))
 {
 	return AuIiRwsem(d_inode(d));
 }
 #define AuIiRwsemD(d)	au_ii_rwsem_d(d)
 
 static inline struct rw_semaphore *au_ii_rwsem_f(struct file *file)
+	__returns_ctx_lock(AuIiRwsemD(file->f_path.dentry))
 {
 	return AuIiRwsem(file_inode(file));
 }

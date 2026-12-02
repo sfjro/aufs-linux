@@ -1413,12 +1413,11 @@ int au_cpup_dirs(struct dentry *dentry, aufs_bindex_t bdst)
 }
 
 /*
- * called with the dinfo of @parent, the parent of @dentry, read-locked,
- * which may be upgraded to write temporarily.
+ * called with the dinfo and iinfo of @parent, the parent of @dentry,
+ * read-locked, which may be upgraded to write temporarily.
  */
 int au_test_and_cpup_dirs(struct dentry *dentry, struct dentry *parent,
 			  aufs_bindex_t bdst)
-	__context_unsafe(/* upgrades the caller's parent dinfo lock */)
 {
 	int err;
 	struct inode *dir;
@@ -1430,7 +1429,7 @@ int au_test_and_cpup_dirs(struct dentry *dentry, struct dentry *parent,
 		goto out;
 
 	di_read_unlock(parent, AuLock_IR);
-	di_write_lock_parent(parent);
+	di_write_lock_parent(parent, AuLock_IW);
 	/* someone else might change our inode while we were sleeping */
 	if (!au_h_iptr(dir, bdst))
 		err = au_cpup_dirs(dentry, bdst);

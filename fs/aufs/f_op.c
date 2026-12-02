@@ -202,11 +202,12 @@ struct au_write_pre {
  * file in *h_file, or an error with nothing locked.
  * callers should call au_write_post() or au_write_pre_unlock() + fput() in
  * the end.
+ * The iinfo is locked through the dentry, and annotated as the iinfo of the
+ * file, AuIiRwsemF(), which is the same lock for context analysis.
  */
 static int au_write_pre(struct file *file, int do_ready,
 			struct au_write_pre *wpre, struct file **h_file)
-	__cond_acquires(0, &au_ii(file_inode(file))->ii_rwsem)
-	__context_unsafe(/* iinfo is locked by di_write_lock() inside */)
+	__cond_acquires(0, AuIiRwsemF(file))
 {
 	struct dentry *dentry;
 	int err;
@@ -224,12 +225,13 @@ static int au_write_pre(struct file *file, int do_ready,
 	if (do_ready) {
 		err = au_ready_to_write(file, -1, &pin);
 		if (unlikely(err)) {
-			di_write_unlock(dentry);
+			di_write_unlock(dentry, AuLock_IW);
 			goto out_fi;
 		}
 	}
 
-	di_downgrade_lock(dentry, /*flags*/0);
+	/* keep the iinfo write-locked */
+	di_downgrade_lock(dentry, AuLock_IW);
 	if (wpre)
 		wpre->btop = au_fbtop(file);
 	*h_file = au_hf_top(file);
@@ -249,14 +251,14 @@ out:
 }
 
 static void au_write_pre_unlock(struct file *file)
-	__releases(&au_ii(file_inode(file))->ii_rwsem)
+	__releases(AuIiRwsemF(file))
 {
-	ii_write_unlock(file_inode(file));
+	au_rw_write_unlock(AuIiRwsemF(file));
 }
 
 static void au_write_post(struct file *file, struct file *h_file,
 			  struct au_write_pre *wpre, ssize_t written)
-	__releases(&au_ii(file_inode(file))->ii_rwsem)
+	__releases(AuIiRwsemF(file))
 {
 	struct inode *inode, *h_inode;
 
