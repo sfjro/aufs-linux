@@ -269,6 +269,37 @@ static void au_write_post(struct file *file, struct file *h_file,
 	fput(h_file);
 }
 
+static loff_t aufs_llseek(struct file *file, loff_t offset, int whence)
+{
+	loff_t pos;
+	struct file *h_file;
+	struct super_block *sb;
+
+	switch (whence) {
+	case SEEK_SET:
+	case SEEK_CUR:
+	case SEEK_END:
+		return default_llseek(file, offset, whence);
+	}
+
+	/* SEEK_DATA and SEEK_HOLE */
+	sb = file->f_path.dentry->d_sb;
+	si_read_lock(sb, AuLock_FLUSH | AuLock_NOPLMW);
+	h_file = au_read_pre(file, /*lsc*/0);	/* reval, get_file() */
+	pos = PTR_ERR(h_file);
+	if (IS_ERR(h_file))
+		goto out;
+
+	pos = vfsub_llseek(h_file, offset, whence);
+	fput(h_file);	/* no atime update, unlike au_read_post() */
+	if (pos >= 0)
+		pos = vfs_setpos(file, pos, sb->s_maxbytes);
+
+out:
+	si_read_unlock(sb);
+	return pos;
+}
+
 /*
  * todo: very ugly
  * it locks both of i_mutex and si_rwsem for read in safe.
@@ -809,7 +840,7 @@ out:
 const struct file_operations aufs_file_fop = {
 	.owner		= THIS_MODULE,
 
-	.llseek		= default_llseek,
+	.llseek		= aufs_llseek,
 
 	.read_iter	= aufs_read_iter,
 	.write_iter	= aufs_write_iter,
