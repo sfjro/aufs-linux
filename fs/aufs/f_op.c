@@ -8,6 +8,7 @@
  */
 
 #include <linux/aio.h>
+#include <linux/filelock.h>
 #include <linux/fs_stack.h>
 #include <linux/mman.h>
 #include <linux/security.h>
@@ -833,6 +834,7 @@ const struct file_operations aufs_file_fop = {
 	.aio_splice_write = aufs_aio_splice_write,
 	.aio_splice_read  = aufs_aio_splice_read,
 #endif
+	.setlease	= generic_setlease,
 	.fallocate	= aufs_fallocate,
 	.copy_file_range = aufs_copy_file_range
 };
