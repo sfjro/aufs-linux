@@ -7,6 +7,7 @@
  * directory operations
  */
 
+#include <linux/filelock.h>
 #include <linux/fs_stack.h>
 #include <linux/iversion.h>
 #include "aufs.h"
@@ -715,5 +716,6 @@ const struct file_operations aufs_dir_fop = {
 	.open		= aufs_open_dir,
 	.release	= aufs_release_dir,
 	.flush		= aufs_flush_dir,
-	.fsync		= aufs_fsync_dir
+	.fsync		= aufs_fsync_dir,
+	.setlease	= generic_setlease
 };
