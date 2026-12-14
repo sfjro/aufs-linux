@@ -526,6 +526,7 @@ static void au_hn_bh(void *_args)
 		dput(dentry);
 	}
 	if (inode && try_iput) {
+		/* iinfo-locked by lookup_wlock_by_ino(), not described */
 		context_unsafe(ii_write_unlock(inode));
 		iput(inode);
 	}
