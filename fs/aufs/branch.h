@@ -133,7 +133,7 @@ static inline struct dentry *au_br_dentry(struct au_branch *br)
 	return br->br_path.dentry;
 }
 
-static inline struct mnt_idmap *au_br_idmap(struct au_branch *br)
+static inline const struct mnt_idmap *au_br_idmap(struct au_branch *br)
 {
 	return mnt_idmap(br->br_path.mnt);
 }
@@ -202,14 +202,17 @@ int au_br_index(struct super_block *sb, aufs_bindex_t br_id);
 struct au_opt_add;
 int au_br_add(struct super_block *sb, struct au_opt_add *add, int remount);
 struct au_opt_del;
-int au_br_del(struct super_block *sb, struct au_opt_del *del, int remount);
+/* called with the root dinfo write-locked, which they may drop temporarily */
+int au_br_del(struct super_block *sb, struct au_opt_del *del, int remount)
+	__must_hold(AuDiRwsem(sb->s_root), AuIiRwsemD(sb->s_root));
 long au_ibusy_ioctl(struct file *file, unsigned long arg);
 #ifdef CONFIG_COMPAT
 long au_ibusy_compat_ioctl(struct file *file, unsigned long arg);
 #endif
 struct au_opt_mod;
 int au_br_mod(struct super_block *sb, struct au_opt_mod *mod, int remount,
-	      int *do_refresh);
+	      int *do_refresh)
+	__must_hold(AuDiRwsem(sb->s_root), AuIiRwsemD(sb->s_root));
 struct aufs_stfs;
 int au_br_stfs(struct au_branch *br, struct aufs_stfs *stfs);
 
@@ -297,7 +300,7 @@ struct vfsmount *au_sbr_mnt(struct super_block *sb, aufs_bindex_t bindex)
 }
 
 static inline
-struct mnt_idmap *au_sbr_idmap(struct super_block *sb, aufs_bindex_t bindex)
+const struct mnt_idmap *au_sbr_idmap(struct super_block *sb, aufs_bindex_t bindex)
 {
 	return au_br_idmap(au_sbr(sb, bindex));
 }

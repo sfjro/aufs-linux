@@ -107,7 +107,7 @@ static void au_do_dir_ts(void *arg)
 	if (d_really_is_negative(a->dentry))
 		goto out;
 	/* no dir->i_mutex lock */
-	aufs_read_lock(a->dentry, AuLock_DW); /* noflush */
+	aufs_read_lock(a->dentry, AuLock_DW | AuLock_IW); /* noflush */
 
 	dir = d_inode(a->dentry);
 	btop = au_ibtop(dir);
@@ -144,7 +144,7 @@ static void au_do_dir_ts(void *arg)
 	au_cpup_attr_timesizes(dir);
 
 out_unlock:
-	aufs_read_unlock(a->dentry, AuLock_DW);
+	aufs_read_unlock(a->dentry, AuLock_DW | AuLock_IW);
 out:
 	dput(a->dentry);
 	au_nwt_done(&au_sbi(sb)->si_nowait);
@@ -416,7 +416,7 @@ static int aufs_fsync_dir(struct file *file, loff_t start, loff_t end,
 		goto out;
 	err = au_do_fsync_dir(file, datasync);
 	au_cpup_attr_timesizes(inode);
-	di_write_unlock(dentry);
+	di_write_unlock(dentry, AuLock_IW);
 	fi_write_unlock(file);
 
 out:
@@ -592,7 +592,7 @@ static int sio_test_empty(struct dentry *dentry, struct test_empty_arg *arg)
 	int err, wkq_err;
 	struct dentry *h_dentry;
 	struct inode *h_inode;
-	struct mnt_idmap *h_idmap;
+	const struct mnt_idmap *h_idmap;
 
 	h_idmap = au_sbr_idmap(dentry->d_sb, arg->bindex);
 	h_dentry = au_h_dptr(dentry, arg->bindex);

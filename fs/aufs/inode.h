@@ -77,22 +77,23 @@ void au_pin_hdir_release(struct au_pin *p);
 
 /* ---------------------------------------------------------------------- */
 
-static inline void au_nlink_lock(struct inode *inode)
+static inline spinlock_t *au_nlink_spin(struct inode *inode)
 {
-	spinlock_t *spin;
+	return &(container_of(inode, struct au_icntnr, vfs_inode)->nlink_spin);
+}
 
+static inline void au_nlink_lock(struct inode *inode)
+	__acquires(au_nlink_spin(inode))
+{
 	AuDebugOn(!au_test_aufs(inode->i_sb));
 	AuDebugOn(is_bad_inode(inode));
-	spin = &(container_of(inode, struct au_icntnr, vfs_inode)->nlink_spin);
-	spin_lock(spin);
+	spin_lock(au_nlink_spin(inode));
 }
 
 static inline void au_nlink_unlock(struct inode *inode)
+	__releases(au_nlink_spin(inode))
 {
-	spinlock_t *spin;
-
-	spin = &(container_of(inode, struct au_icntnr, vfs_inode)->nlink_spin);
-	spin_unlock(spin);
+	spin_unlock(au_nlink_spin(inode));
 }
 
 /* ---------------------------------------------------------------------- */
@@ -105,12 +106,13 @@ int au_refresh_hinode(struct inode *inode, struct dentry *dentry);
 int au_ino(struct super_block *sb, aufs_bindex_t bindex, ino_t h_ino,
 	   unsigned int d_type, ino_t *ino);
 /* returns 0 with the iinfo of the new *inode write-locked */
-int au_new_inode(struct dentry *dentry, int must_new, struct inode **inode);
+int au_new_inode(struct dentry *dentry, int must_new, struct inode **inode)
+	__cond_acquires(0, AuIiRwsem(*inode));
 int au_test_ro(struct super_block *sb, aufs_bindex_t bindex,
 	       struct inode *inode);
-int au_test_h_perm(struct mnt_idmap *h_idmap, struct inode *h_inode,
+int au_test_h_perm(const struct mnt_idmap *h_idmap, struct inode *h_inode,
 		   int mask);
-int au_test_h_perm_sio(struct mnt_idmap *h_idmap, struct inode *h_inode,
+int au_test_h_perm_sio(const struct mnt_idmap *h_idmap, struct inode *h_inode,
 		       int mask);
 
 static inline int au_wh_ino(struct super_block *sb, aufs_bindex_t bindex,
@@ -180,30 +182,35 @@ struct au_icpup_args {
 int au_pin_and_icpup(struct dentry *dentry, struct iattr *ia,
 		     struct au_icpup_args *a);
 
-/* returns 0 with the dinfo read-locked, or an error with nothing locked */
+/*
+ * returns 0 with the dinfo and iinfo read-locked, or an error with nothing
+ * locked
+ */
 int au_h_path_getattr(struct dentry *dentry, struct inode *inode, int force,
-		      struct path *h_path);
-/* the caller already holds the dinfo lock */
+		      struct path *h_path)
+	__cond_acquires_shared(0, AuDiRwsem(dentry))
+	__cond_acquires_shared(0, AuIiRwsemD(dentry));
+/* the caller already holds the dinfo and iinfo locks */
 int au_h_path_getattr_locked(struct dentry *dentry, struct inode *inode,
 			     int force, struct path *h_path);
 
 /* i_op_add.c */
 int au_may_add(struct dentry *dentry, aufs_bindex_t bindex,
 	       struct dentry *h_parent, int isdir);
-int aufs_mknod(struct mnt_idmap *idmap, struct inode *dir,
+int aufs_mknod(const struct mnt_idmap *idmap, struct inode *dir,
 	       struct dentry *dentry, umode_t mode, dev_t dev);
-int aufs_symlink(struct mnt_idmap *idmap, struct inode *dir,
+int aufs_symlink(const struct mnt_idmap *idmap, struct inode *dir,
 		 struct dentry *dentry, const char *symname);
-int aufs_create(struct mnt_idmap *idmap, struct inode *dir,
+int aufs_create(const struct mnt_idmap *idmap, struct inode *dir,
 		struct dentry *dentry, umode_t mode);
 struct vfsub_aopen_args;
 int au_aopen_or_create(struct inode *dir, struct dentry *dentry,
 		       struct vfsub_aopen_args *args);
-int aufs_tmpfile(struct mnt_idmap *idmap, struct inode *dir,
+int aufs_tmpfile(const struct mnt_idmap *idmap, struct inode *dir,
 		 struct file *file, umode_t mode);
 int aufs_link(struct dentry *src_dentry, struct inode *dir,
 	      struct dentry *dentry);
-struct dentry *aufs_mkdir(struct mnt_idmap *idmap, struct inode *dir,
+struct dentry *aufs_mkdir(const struct mnt_idmap *idmap, struct inode *dir,
 			  struct dentry *dentry, umode_t mode);
 
 /* i_op_del.c */
@@ -215,7 +222,7 @@ int aufs_rmdir(struct inode *dir, struct dentry *dentry);
 
 /* i_op_ren.c */
 int au_wbr(struct dentry *dentry, aufs_bindex_t btgt);
-int aufs_rename(struct mnt_idmap *idmap,
+int aufs_rename(const struct mnt_idmap *idmap,
 		struct inode *_src_dir, struct dentry *_src_dentry,
 		struct inode *_dst_dir, struct dentry *_dst_dentry,
 		unsigned int _flags);
@@ -300,9 +307,9 @@ AuStubVoid(au_xattr_init, struct super_block *sb);
 
 #ifdef CONFIG_FS_POSIX_ACL
 struct posix_acl *aufs_get_inode_acl(struct inode *inode, int type, bool rcu);
-struct posix_acl *aufs_get_acl(struct mnt_idmap *idmap, struct dentry *dentry,
-			       int type);
-int aufs_set_acl(struct mnt_idmap *idmap, struct dentry *dentry,
+struct posix_acl *aufs_get_acl(const struct mnt_idmap *idmap,
+			       struct dentry *dentry, int type);
+int aufs_set_acl(const struct mnt_idmap *idmap, struct dentry *dentry,
 		 struct posix_acl *acl, int type);
 #endif
 
@@ -355,12 +362,14 @@ enum {
  */
 #define AuReadLockFunc(name, lsc) \
 static inline void ii_read_lock_##name(struct inode *i) \
+	__acquires_shared(AuIiRwsem(i)) \
 { \
 	au_rw_read_lock_nested(AuIiRwsem(i), AuLsc_II_##lsc); \
 }
 
 #define AuWriteLockFunc(name, lsc) \
 static inline void ii_write_lock_##name(struct inode *i) \
+	__acquires(AuIiRwsem(i)) \
 { \
 	au_rw_write_lock_nested(AuIiRwsem(i), AuLsc_II_##lsc); \
 }

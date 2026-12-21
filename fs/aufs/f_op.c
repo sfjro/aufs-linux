@@ -150,6 +150,7 @@ static int aufs_flush_nondir(struct file *file, fl_owner_t id)
  */
 static int au_read_pre_keep_fi(struct file *file, unsigned int lsc,
 			       struct file **h_file)
+	__cond_acquires_shared(0, &au_fi(file)->fi_rwsem)
 {
 	int err;
 
@@ -202,9 +203,12 @@ struct au_write_pre {
  * file in *h_file, or an error with nothing locked.
  * callers should call au_write_post() or au_write_pre_unlock() + fput() in
  * the end.
+ * The iinfo is locked through the dentry, and annotated as the iinfo of the
+ * file, AuIiRwsemF(), which is the same lock for context analysis.
  */
 static int au_write_pre(struct file *file, int do_ready,
 			struct au_write_pre *wpre, struct file **h_file)
+	__cond_acquires(0, AuIiRwsemF(file))
 {
 	struct dentry *dentry;
 	int err;
@@ -222,12 +226,13 @@ static int au_write_pre(struct file *file, int do_ready,
 	if (do_ready) {
 		err = au_ready_to_write(file, -1, &pin);
 		if (unlikely(err)) {
-			di_write_unlock(dentry);
+			di_write_unlock(dentry, AuLock_IW);
 			goto out_fi;
 		}
 	}
 
-	di_downgrade_lock(dentry, /*flags*/0);
+	/* keep the iinfo write-locked */
+	di_downgrade_lock(dentry, AuLock_IW);
 	if (wpre)
 		wpre->btop = au_fbtop(file);
 	*h_file = au_hf_top(file);
@@ -247,12 +252,14 @@ out:
 }
 
 static void au_write_pre_unlock(struct file *file)
+	__releases(AuIiRwsemF(file))
 {
 	au_rw_write_unlock(AuIiRwsemF(file));
 }
 
 static void au_write_post(struct file *file, struct file *h_file,
 			  struct au_write_pre *wpre, ssize_t written)
+	__releases(AuIiRwsemF(file))
 {
 	struct inode *inode, *h_inode;
 
@@ -308,6 +315,7 @@ out:
  * may loop forever.
  */
 static void au_mtx_and_read_lock(struct inode *inode)
+	__acquires_shared(&au_sbi(inode->i_sb)->si_rwsem)
 {
 	int err;
 	struct super_block *sb = inode->i_sb;

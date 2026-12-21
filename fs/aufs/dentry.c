@@ -21,7 +21,7 @@ au_do_lookup(struct dentry *h_parent, struct dentry *dentry,
 	struct dentry *h_dentry;
 	struct inode *h_inode;
 	struct au_branch *br;
-	struct mnt_idmap *h_idmap;
+	const struct mnt_idmap *h_idmap;
 	struct path h_path;
 	int wh_found, opq;
 	unsigned char wh_able;
@@ -235,8 +235,8 @@ out:
 	return err;
 }
 
-struct dentry *au_sio_lkup_one(struct mnt_idmap *idmap, const struct qstr *name,
-			       struct path *ppath)
+struct dentry *au_sio_lkup_one(const struct mnt_idmap *idmap,
+			       const struct qstr *name, struct path *ppath)
 {
 	struct dentry *dentry;
 	int wkq_err;
@@ -266,7 +266,7 @@ int au_lkup_neg(struct dentry *dentry, aufs_bindex_t bindex, int wh)
 	int err;
 	struct dentry *parent, *h_dentry;
 	struct au_branch *br;
-	struct mnt_idmap *h_idmap;
+	const struct mnt_idmap *h_idmap;
 	struct path h_ppath;
 
 	parent = dget_parent(dentry);
@@ -779,9 +779,10 @@ int au_refresh_dentry(struct dentry *dentry, struct dentry *parent)
 	/* temporary dinfo */
 	AuDbgDentry(dentry);
 	err = -ENOMEM;
-	tmp = au_di_alloc(sb, AuLsc_DI_TMP);
+	tmp = au_di_alloc(sb);
 	if (unlikely(!tmp))
 		goto out;
+	au_di_tmp_lock(tmp);
 	au_di_swap(tmp, dinfo);
 	/* returns the number of positive dentries */
 	/*
@@ -801,7 +802,7 @@ int au_refresh_dentry(struct dentry *dentry, struct dentry *parent)
 		AuTraceErr(err);
 	}
 	au_di_realloc(dinfo, nbr, /*may_shrink*/1); /* harmless if err */
-	au_rw_write_unlock(&tmp->di_rwsem);
+	au_di_tmp_unlock(tmp);
 	au_di_free(tmp);
 	if (unlikely(err))
 		goto out;
@@ -1069,6 +1070,7 @@ int au_reval_dpath(struct dentry *dentry, unsigned int sigen)
 
 /* the part with the dinfo (and the iinfo of @inode) write-locked */
 static int au_d_reval_wlocked(struct dentry *dentry, struct inode *inode)
+	__must_hold(AuDiRwsem(dentry))
 {
 	int err;
 	unsigned int sigen;
@@ -1100,6 +1102,7 @@ out:
 /* the part with the dinfo (and the iinfo of @inode) read-locked */
 static int au_d_reval_rlocked(struct au_d_reval_args *args,
 			      struct inode *inode)
+	__must_hold_shared(AuDiRwsem(args->dentry))
 {
 	int err;
 	unsigned char do_udba, dirren;
@@ -1144,12 +1147,50 @@ out:
 }
 
 /*
+ * called with si_rwsem read-locked and the dinfo write-locked, which are
+ * released here.  The dentry stays positive/negative while its dinfo is
+ * locked.
+ */
+static int au_do_d_reval_pos(struct au_d_reval_args *args)
+	__releases_shared(&au_sbi(args->dentry->d_sb)->si_rwsem)
+	__releases(AuDiRwsem(args->dentry))
+{
+	int err;
+	struct dentry *dentry = args->dentry;
+	struct inode *inode = d_inode(dentry);
+
+	ii_write_lock_child(inode);
+	err = au_d_reval_wlocked(dentry, inode);
+	di_downgrade_lock(dentry, AuLock_IR);
+	if (!err)
+		err = au_d_reval_rlocked(args, inode);
+	aufs_read_unlock(dentry, AuLock_IR);
+
+	return err;
+}
+
+static int au_do_d_reval_neg(struct au_d_reval_args *args)
+	__releases_shared(&au_sbi(args->dentry->d_sb)->si_rwsem)
+	__releases(AuDiRwsem(args->dentry))
+{
+	int err;
+	struct dentry *dentry = args->dentry;
+
+	err = au_d_reval_wlocked(dentry, /*inode*/NULL);
+	di_downgrade_lock(dentry, /*flags*/0);
+	if (!err)
+		err = au_d_reval_rlocked(args, /*inode*/NULL);
+	aufs_read_unlock(dentry, /*flags*/0);
+
+	return err;
+}
+
+/*
  * if valid returns 1, otherwise 0.
  */
 static int au_do_d_reval(struct au_d_reval_args *args)
 {
 	int valid, err;
-	struct inode *inode;
 	struct dentry *dentry = args->dentry;
 
 	/* todo: support rcu-walk? */
@@ -1172,14 +1213,10 @@ static int au_do_d_reval(struct au_d_reval_args *args)
 		AuTraceErr(err);
 		goto out;
 	}
-	inode = NULL;
 	if (d_really_is_positive(dentry))
-		inode = d_inode(dentry);
-	err = au_d_reval_wlocked(dentry, inode);
-	di_downgrade_lock(dentry, AuLock_IR);
-	if (!err)
-		err = au_d_reval_rlocked(args, inode);
-	aufs_read_unlock(dentry, AuLock_IR);
+		err = au_do_d_reval_pos(args);
+	else
+		err = au_do_d_reval_neg(args);
 	AuTraceErr(err);
 	valid = !err;
 

@@ -345,8 +345,31 @@ static int hn_job(struct hn_job_args *a)
 
 /* ---------------------------------------------------------------------- */
 
+/*
+ * write-lock the dinfo of @dentry, and its iinfo too when it is positive,
+ * which is not described for context analysis.
+ */
+static void hn_dentry_wlock(struct dentry *dentry)
+	__context_unsafe(/* the iinfo is locked when positive */)
+{
+	di_write_lock_child(dentry, /*flags*/0);
+	if (d_really_is_positive(dentry))
+		ii_write_lock_child(d_inode(dentry));
+}
+
+static void hn_dentry_wunlock(struct dentry *dentry)
+	__context_unsafe(/* the iinfo is locked when positive */)
+{
+	if (d_really_is_positive(dentry)) {
+		au_dbg_verify_dinode(dentry);
+		ii_write_unlock(d_inode(dentry));
+	}
+	di_write_unlock(dentry, /*flags*/0);
+}
+
 static struct dentry *lookup_wlock_by_name(char *name, unsigned int nlen,
 					   struct inode *dir)
+	__context_unsafe(/* returns the dentry dinfo-locked, or NULL */)
 {
 	struct dentry *dentry, *d, *parent;
 	const struct qstr *dname;
@@ -380,13 +403,14 @@ cont_unlock:
 	dput(parent);
 
 	if (dentry)
-		di_write_lock_child(dentry);
+		hn_dentry_wlock(dentry);
 
 	return dentry;
 }
 
 static struct inode *lookup_wlock_by_ino(struct super_block *sb,
 					 aufs_bindex_t bindex, ino_t h_ino)
+	__context_unsafe(/* returns the inode iinfo-locked, or NULL */)
 {
 	struct inode *inode;
 	ino_t ino;
@@ -495,13 +519,15 @@ static void au_hn_bh(void *_args)
 	args.h_name = a->h_child_name;
 	args.h_nlen = a->h_child_nlen;
 	err = hn_job(&args);
+	/* locked by lookup_wlock_by_{name,ino}(), not described */
 	if (dentry) {
 		if (au_di(dentry))
-			di_write_unlock(dentry);
+			hn_dentry_wunlock(dentry);
 		dput(dentry);
 	}
 	if (inode && try_iput) {
-		ii_write_unlock(inode);
+		/* iinfo-locked by lookup_wlock_by_ino(), not described */
+		context_unsafe(ii_write_unlock(inode));
 		iput(inode);
 	}
 
